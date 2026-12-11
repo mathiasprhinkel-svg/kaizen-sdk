@@ -5,7 +5,7 @@ Bitcode (`.kiz`). Dieses SDK gibt KI-Systemen – Agenten, lokalen Modellen, eig
 KIZ zu arbeiten: Bitcode erzeugen, prüfen, auf der VM gegen Testfälle ausführen und erst am Ende in ein Ziel übersetzen
 (Python, C99, JavaScript, Arduino, CUDA und weitere). Lesbarer Quelltext entsteht nur im Zielschritt.
 
-Das Paket braucht nur die Python-Standardbibliothek (ab Python 3.11) und kein ZENITH. KAIZEN ist nicht `kaizenith`.
+Das Paket braucht nur die Python-Standardbibliothek (ab Python 3.11).
 
 ## KAIZEN-IDE
 
