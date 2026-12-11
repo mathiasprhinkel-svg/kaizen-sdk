@@ -1,0 +1,1191 @@
+{
+  "vertrag": "kaizen.ki/1",
+  "isa_version": 5,
+  "dateiendung": ".kiz",
+  "container": {
+    "kopf_bytes": 7,
+    "magic": 75,
+    "teil_isa": 73,
+    "version": 5,
+    "pruefsumme": "CRC32 des Nutzteils, 4 Bytes, höchstwertiges zuerst"
+  },
+  "bitstrom": {
+    "instruktionszahl_bits": 16,
+    "reihenfolge": "höchstwertiges Bit zuerst, am Ende mit Nullbits auf ein Byte gefüllt",
+    "escape": "1111111",
+    "escape_nummer_bits": 8
+  },
+  "kraft_summe": 0.9766,
+  "grenzen": {
+    "instruktionen_hoechstens": 65535,
+    "speicherzellen": 65536,
+    "aufruftiefe": 4096,
+    "heap_von": 16384,
+    "heap_bis": 32768,
+    "operand_hoechstens": {
+      "PUSHI": [
+        255
+      ],
+      "LOAD": [
+        255
+      ],
+      "STORE": [
+        255
+      ],
+      "JMP": [
+        65535
+      ],
+      "JZ": [
+        65535
+      ],
+      "JNZ": [
+        65535
+      ],
+      "CALL": [
+        65535
+      ],
+      "RALLOC": [
+        255,
+        3
+      ],
+      "RFREE": [
+        255
+      ],
+      "RLOAD": [
+        255,
+        3
+      ],
+      "RSTORE": [
+        255,
+        3
+      ]
+    }
+  },
+  "grundbefehle": [
+    {
+      "name": "ADD",
+      "code": "000",
+      "bits": 3,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a + b",
+      "sprung": false
+    },
+    {
+      "name": "PUSHI",
+      "code": "001",
+      "bits": 3,
+      "operanden_bits": [
+        8
+      ],
+      "nimmt": 0,
+      "gibt": 1,
+      "bedeutung": "Konstante n auf den Stapel",
+      "sprung": false
+    },
+    {
+      "name": "LOAD",
+      "code": "010",
+      "bits": 3,
+      "operanden_bits": [
+        8
+      ],
+      "nimmt": 0,
+      "gibt": 1,
+      "bedeutung": "Speicher[n] auf den Stapel",
+      "sprung": false
+    },
+    {
+      "name": "STORE",
+      "code": "011",
+      "bits": 3,
+      "operanden_bits": [
+        8
+      ],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "Top nach Speicher[n]",
+      "sprung": false
+    },
+    {
+      "name": "SUB",
+      "code": "10000",
+      "bits": 5,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a - b",
+      "sprung": false
+    },
+    {
+      "name": "JZ",
+      "code": "10001",
+      "bits": 5,
+      "operanden_bits": [
+        16
+      ],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "springe zu n, wenn Top == 0",
+      "sprung": true
+    },
+    {
+      "name": "JMP",
+      "code": "10010",
+      "bits": 5,
+      "operanden_bits": [
+        16
+      ],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "springe zu Instruktion n",
+      "sprung": true
+    },
+    {
+      "name": "CALL",
+      "code": "10011",
+      "bits": 5,
+      "operanden_bits": [
+        16
+      ],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "Unterprogramm bei n aufrufen",
+      "sprung": true
+    },
+    {
+      "name": "RET",
+      "code": "10100",
+      "bits": 5,
+      "operanden_bits": [],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "Rücksprung",
+      "sprung": false
+    },
+    {
+      "name": "EQ",
+      "code": "10101",
+      "bits": 5,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a == b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "LT",
+      "code": "10110",
+      "bits": 5,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a < b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "DUP",
+      "code": "10111",
+      "bits": 5,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 2,
+      "bedeutung": "Top verdoppeln",
+      "sprung": false
+    },
+    {
+      "name": "POP",
+      "code": "1100000",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "Top verwerfen",
+      "sprung": false
+    },
+    {
+      "name": "SWAP",
+      "code": "1100001",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 2,
+      "bedeutung": "oberste zwei tauschen",
+      "sprung": false
+    },
+    {
+      "name": "OVER",
+      "code": "1100010",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 3,
+      "bedeutung": "zweitoberstes kopieren",
+      "sprung": false
+    },
+    {
+      "name": "ROT",
+      "code": "1100011",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 3,
+      "gibt": 3,
+      "bedeutung": "a b c -> b c a",
+      "sprung": false
+    },
+    {
+      "name": "MUL",
+      "code": "1100100",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a * b",
+      "sprung": false
+    },
+    {
+      "name": "DIV",
+      "code": "1100101",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a / b (zur Null gerundet)",
+      "sprung": false
+    },
+    {
+      "name": "MOD",
+      "code": "1100110",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a mod b",
+      "sprung": false
+    },
+    {
+      "name": "NEG",
+      "code": "1100111",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 1,
+      "bedeutung": "Vorzeichen umkehren",
+      "sprung": false
+    },
+    {
+      "name": "AND",
+      "code": "1101000",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "bitweises UND",
+      "sprung": false
+    },
+    {
+      "name": "OR",
+      "code": "1101001",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "bitweises ODER",
+      "sprung": false
+    },
+    {
+      "name": "XOR",
+      "code": "1101010",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "bitweises XOR",
+      "sprung": false
+    },
+    {
+      "name": "NOT",
+      "code": "1101011",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 1,
+      "bedeutung": "bitweises Komplement",
+      "sprung": false
+    },
+    {
+      "name": "SHL",
+      "code": "1101100",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a << b",
+      "sprung": false
+    },
+    {
+      "name": "SHR",
+      "code": "1101101",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a >> b",
+      "sprung": false
+    },
+    {
+      "name": "NE",
+      "code": "1101110",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a != b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "LE",
+      "code": "1101111",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a <= b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "GT",
+      "code": "1110000",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a > b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "GE",
+      "code": "1110001",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 1,
+      "bedeutung": "a >= b -> 1/0",
+      "sprung": false
+    },
+    {
+      "name": "JNZ",
+      "code": "1110010",
+      "bits": 7,
+      "operanden_bits": [
+        16
+      ],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "springe zu n, wenn Top != 0",
+      "sprung": true
+    },
+    {
+      "name": "LOADI",
+      "code": "1110011",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 1,
+      "bedeutung": "Speicher[Adresse vom Stack] laden",
+      "sprung": false
+    },
+    {
+      "name": "STOREI",
+      "code": "1110100",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 2,
+      "gibt": 0,
+      "bedeutung": "Wert nach Speicher[Adresse vom Stack]",
+      "sprung": false
+    },
+    {
+      "name": "NOP",
+      "code": "1110101",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "nichts",
+      "sprung": false
+    },
+    {
+      "name": "OUT",
+      "code": "1110110",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "Top ausgeben",
+      "sprung": false
+    },
+    {
+      "name": "IN",
+      "code": "1110111",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 0,
+      "gibt": 1,
+      "bedeutung": "nächste Eingabe lesen",
+      "sprung": false
+    },
+    {
+      "name": "HALT",
+      "code": "1111000",
+      "bits": 7,
+      "operanden_bits": [],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "Ende",
+      "sprung": false
+    },
+    {
+      "name": "RALLOC",
+      "code": "1111001",
+      "bits": 7,
+      "operanden_bits": [
+        8,
+        2
+      ],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "Register r mit Breitencode w belegen",
+      "sprung": false
+    },
+    {
+      "name": "RFREE",
+      "code": "1111010",
+      "bits": 7,
+      "operanden_bits": [
+        8
+      ],
+      "nimmt": 0,
+      "gibt": 0,
+      "bedeutung": "Register r freigeben",
+      "sprung": false
+    },
+    {
+      "name": "RLOAD",
+      "code": "1111011",
+      "bits": 7,
+      "operanden_bits": [
+        8,
+        2
+      ],
+      "nimmt": 0,
+      "gibt": 1,
+      "bedeutung": "Register r in Sicht w auf den Stapel",
+      "sprung": false
+    },
+    {
+      "name": "RSTORE",
+      "code": "1111100",
+      "bits": 7,
+      "operanden_bits": [
+        8,
+        2
+      ],
+      "nimmt": 1,
+      "gibt": 0,
+      "bedeutung": "Top in Register r mit Sicht w",
+      "sprung": false
+    }
+  ],
+  "erweitert": [
+    {
+      "name": "CALLI",
+      "nummer": 0,
+      "code": "111111100000000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 0,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "PICK",
+      "nummer": 1,
+      "code": "111111100000001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "DEPTH",
+      "nummer": 2,
+      "code": "111111100000010",
+      "bits": 15,
+      "nimmt": 0,
+      "gibt": 1,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "NIP",
+      "nummer": 3,
+      "code": "111111100000011",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "TUCK",
+      "nummer": 4,
+      "code": "111111100000100",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 3,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "ABS",
+      "nummer": 16,
+      "code": "111111100010000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "MIN",
+      "nummer": 17,
+      "code": "111111100010001",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "MAX",
+      "nummer": 18,
+      "code": "111111100010010",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "SAR",
+      "nummer": 19,
+      "code": "111111100010011",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "SHRU",
+      "nummer": 20,
+      "code": "111111100010100",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "ROL",
+      "nummer": 21,
+      "code": "111111100010101",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "ROR",
+      "nummer": 22,
+      "code": "111111100010110",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "DIVU",
+      "nummer": 23,
+      "code": "111111100010111",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "MODU",
+      "nummer": 24,
+      "code": "111111100011000",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "LTU",
+      "nummer": 25,
+      "code": "111111100011001",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "GTU",
+      "nummer": 26,
+      "code": "111111100011010",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "CLZ",
+      "nummer": 27,
+      "code": "111111100011011",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "POPCNT",
+      "nummer": 28,
+      "code": "111111100011100",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "ITOF",
+      "nummer": 32,
+      "code": "111111100100000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FTOI",
+      "nummer": 33,
+      "code": "111111100100001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FADD",
+      "nummer": 34,
+      "code": "111111100100010",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FSUB",
+      "nummer": 35,
+      "code": "111111100100011",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FMUL",
+      "nummer": 36,
+      "code": "111111100100100",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FDIV",
+      "nummer": 37,
+      "code": "111111100100101",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FNEG",
+      "nummer": 38,
+      "code": "111111100100110",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FLT",
+      "nummer": 39,
+      "code": "111111100100111",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FEQ",
+      "nummer": 40,
+      "code": "111111100101000",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FSQRT",
+      "nummer": 41,
+      "code": "111111100101001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FFLOOR",
+      "nummer": 42,
+      "code": "111111100101010",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FABS",
+      "nummer": 43,
+      "code": "111111100101011",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "ALLOC",
+      "nummer": 48,
+      "code": "111111100110000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Heap und Speicherblöcke"
+    },
+    {
+      "name": "FREE",
+      "nummer": 49,
+      "code": "111111100110001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 0,
+      "gruppe": "Heap und Speicherblöcke"
+    },
+    {
+      "name": "MEMCPY",
+      "nummer": 50,
+      "code": "111111100110010",
+      "bits": 15,
+      "nimmt": 3,
+      "gibt": 0,
+      "gruppe": "Heap und Speicherblöcke"
+    },
+    {
+      "name": "MEMSET",
+      "nummer": 51,
+      "code": "111111100110011",
+      "bits": 15,
+      "nimmt": 3,
+      "gibt": 0,
+      "gruppe": "Heap und Speicherblöcke"
+    },
+    {
+      "name": "MEMCMP",
+      "nummer": 52,
+      "code": "111111100110100",
+      "bits": 15,
+      "nimmt": 3,
+      "gibt": 1,
+      "gruppe": "Heap und Speicherblöcke"
+    },
+    {
+      "name": "LOADB",
+      "nummer": 64,
+      "code": "111111101000000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Byte-Zugriff"
+    },
+    {
+      "name": "STOREB",
+      "nummer": 65,
+      "code": "111111101000001",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 0,
+      "gruppe": "Byte-Zugriff"
+    },
+    {
+      "name": "WRAP32",
+      "nummer": 80,
+      "code": "111111101010000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "WRAP64",
+      "nummer": 81,
+      "code": "111111101010001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "SEXT8",
+      "nummer": 82,
+      "code": "111111101010010",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "SEXT16",
+      "nummer": 83,
+      "code": "111111101010011",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "SEXT32",
+      "nummer": 84,
+      "code": "111111101010100",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "ZEXT32",
+      "nummer": 85,
+      "code": "111111101010101",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "SHRU32",
+      "nummer": 86,
+      "code": "111111101010110",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "ROL32",
+      "nummer": 87,
+      "code": "111111101010111",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "ROR32",
+      "nummer": 88,
+      "code": "111111101011000",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "DIVU32",
+      "nummer": 89,
+      "code": "111111101011001",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "MODU32",
+      "nummer": 90,
+      "code": "111111101011010",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "LTU32",
+      "nummer": 91,
+      "code": "111111101011011",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "GTU32",
+      "nummer": 92,
+      "code": "111111101011100",
+      "bits": 15,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "CLZ32",
+      "nummer": 93,
+      "code": "111111101011101",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "POPCNT32",
+      "nummer": 94,
+      "code": "111111101011110",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Feste Breiten (32/64 Bit)"
+    },
+    {
+      "name": "F32DEMOTE",
+      "nummer": 96,
+      "code": "111111101100000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma einfacher Genauigkeit (f32)"
+    },
+    {
+      "name": "F32PROMOTE",
+      "nummer": 97,
+      "code": "111111101100001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma einfacher Genauigkeit (f32)"
+    },
+    {
+      "name": "TID",
+      "nummer": 112,
+      "code": "111111101110000",
+      "bits": 15,
+      "nimmt": 0,
+      "gibt": 1,
+      "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
+    },
+    {
+      "name": "INAT",
+      "nummer": 113,
+      "code": "111111101110001",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
+    },
+    {
+      "name": "INCNT",
+      "nummer": 114,
+      "code": "111111101110010",
+      "bits": 15,
+      "nimmt": 0,
+      "gibt": 1,
+      "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
+    }
+  ],
+  "beispiele": [
+    {
+      "titel": "6 mal 7 ausgeben",
+      "instruktionen": [
+        "PUSHI:6",
+        "PUSHI:7",
+        "MUL",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [],
+      "bitcode_hex": "4b4905fb3edb27000520c41f276f00",
+      "ausgabe": [
+        42
+      ],
+      "schritte": 5
+    },
+    {
+      "titel": "zwei Eingaben addieren",
+      "instruktionen": [
+        "IN",
+        "IN",
+        "ADD",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [
+        20,
+        22
+      ],
+      "bitcode_hex": "4b4905b7759f850005efdc76f0",
+      "ausgabe": [
+        42
+      ],
+      "schritte": 5
+    },
+    {
+      "titel": "von n herunter bis 1 zählen (Schleife mit Marke)",
+      "instruktionen": [
+        "IN",
+        "schleife:",
+        "DUP",
+        "OUT",
+        "PUSHI:1",
+        "SUB",
+        "DUP",
+        "JNZ:@schleife",
+        "HALT"
+      ],
+      "eingaben": [
+        3
+      ],
+      "bitcode_hex": "4b4905caf448430008ef7ec40617e40003e0",
+      "ausgabe": [
+        3,
+        2,
+        1
+      ],
+      "schritte": 20
+    },
+    {
+      "titel": "Unterprogramm: Quadrat der Eingabe",
+      "instruktionen": [
+        "IN",
+        "CALL:@quadrat",
+        "OUT",
+        "HALT",
+        "quadrat:",
+        "DUP",
+        "MUL",
+        "RET"
+      ],
+      "eingaben": [
+        9
+      ],
+      "bitcode_hex": "4b4905c9eed5c70007ef30004ede2f9280",
+      "ausgabe": [
+        81
+      ],
+      "schritte": 7
+    },
+    {
+      "titel": "Speicherzelle als Variable: Summe 1..n",
+      "instruktionen": [
+        "IN",
+        "STORE:10",
+        "PUSHI:0",
+        "STORE:11",
+        "weiter:",
+        "LOAD:10",
+        "JZ:@fertig",
+        "LOAD:11",
+        "LOAD:10",
+        "ADD",
+        "STORE:11",
+        "LOAD:10",
+        "PUSHI:1",
+        "SUB",
+        "STORE:10",
+        "JMP:@weiter",
+        "fertig:",
+        "LOAD:11",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [
+        10
+      ],
+      "bitcode_hex": "4b49050a4adc6e0012eec288030b4151000f41682830b4144060c2a4000882fb78",
+      "ausgabe": [
+        55
+      ],
+      "schritte": 119
+    },
+    {
+      "titel": "erweiterter Befehl (Escape): Maximum zweier Eingaben",
+      "instruktionen": [
+        "IN",
+        "IN",
+        "MAX",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [
+        3,
+        8
+      ],
+      "bitcode_hex": "4b4905824656440005efdff8976f00",
+      "ausgabe": [
+        8
+      ],
+      "schritte": 5
+    },
+    {
+      "titel": "Summe aller Eingaben, gleich wie viele (INCNT = Zahl der Eingaben, INAT = Eingabe an einer Stelle)",
+      "instruktionen": [
+        "PUSHI:0",
+        "STORE:10",
+        "PUSHI:0",
+        "STORE:11",
+        "weiter:",
+        "LOAD:11",
+        "INCNT",
+        "LT",
+        "JZ:@fertig",
+        "LOAD:11",
+        "INAT",
+        "LOAD:10",
+        "ADD",
+        "STORE:10",
+        "LOAD:11",
+        "PUSHI:1",
+        "ADD",
+        "STORE:11",
+        "JMP:@weiter",
+        "fertig:",
+        "LOAD:10",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [
+        4,
+        8,
+        15,
+        16,
+        23,
+        42
+      ],
+      "bitcode_hex": "4b4905b58685ee0015200c288030b417fdcad10012417fdc505061482c80861720004415dbc0",
+      "ausgabe": [
+        108
+      ],
+      "schritte": 95
+    }
+  ]
+}

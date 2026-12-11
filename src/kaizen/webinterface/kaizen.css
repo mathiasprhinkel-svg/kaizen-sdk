@@ -1,0 +1,192 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Gestalt der KAIZEN-IDE: Seiten, Werkstatt, Beispiele, Werkzeuge (C701). Kein innerer Bildlauf außer Auftragschat, Konsole und Quelltext-Popup --
+   lange Listen blättern. */
+.kiz-verlauf { flex: 1 1 0; min-height: 60px; overflow-y: auto; padding: 6px 8px; background: var(--field);
+  border: 1px solid var(--hair); font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: pre-wrap; }
+.kiz-auftrag { color: var(--accent); margin-top: 6px; }
+.kiz-antwort { color: var(--ink); }
+.kiz-fehler { color: var(--bad); }
+.kiz-eingabe { display: flex; gap: 6px; margin-top: 6px; }
+.kiz-eingabe input { flex: 1; font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  padding: 4px 8px; background: var(--field); color: var(--ink); border: 1px solid var(--hair); }
+.kiz-eingabe button { font: inherit; font-size: 11px; padding: 4px 14px; cursor: pointer; background: transparent;
+  color: var(--vca); border: 1px solid var(--vca); }
+/* KAIZEN-Konsole als Popup für Programmausgaben */
+.kiz-konsole-box { width: min(780px, 100%); }
+.kiz-konsole-ausgabe { margin: 0; min-height: 240px; max-height: 60vh; overflow: auto; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--hair); color: var(--ink);
+  font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.kiz-konsole-befehl { color: var(--vca); }
+.kiz-konsole-fuss { color: var(--muted); }
+.kiz-konsole-zeile { display: flex; align-items: center; gap: 6px; }
+.kiz-konsole-prompt { color: var(--vca); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.kiz-konsole-zeile input { flex: 1; font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  padding: 4px 8px; background: var(--field); color: var(--ink); border: 1px solid var(--hair); }
+.kiz-konsole-zeile button { font: inherit; font-size: 11px; padding: 4px 14px; cursor: pointer; background: transparent;
+  color: var(--vca); border: 1px solid var(--vca); }
+/* Klartext-Tabelle und KIZ-Binär unter dem Auftragschat */
+.kiz-box-titel { font-size: 11px; letter-spacing: 0.05em; color: var(--vca); margin: 0 0 4px; font-weight: normal; }
+.kiz-klartext-box, .kiz-binaer-box { background: var(--field); border: 1px solid var(--hair); padding: 6px 8px;
+  overflow: hidden; }
+.kiz-tabelle td.kiz-befehl { color: var(--vca); font-family: ui-monospace, Consolas, monospace; }
+.kiz-tabelle td.kiz-bits { font-family: ui-monospace, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+.kiz-binaer { margin: 0; white-space: pre; font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.5; }
+.kiz-adresse { color: var(--muted); }
+.kiz-ab-0, .kiz-ab-1, .kiz-ab-2 { color: var(--accent); }
+.kiz-ab-3 { color: var(--warn); }
+.kiz-ab-4 { color: var(--good); }
+.kiz-ab-5 { color: var(--ink); }
+.kiz-binaer-legende { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 10.5px; }
+/* ADR-0424: Öffnen-Links der KIZ-Werkstatt (Website, Spiele) */
+.kiz-link { color: var(--vca); text-decoration: none; border-bottom: 1px dotted var(--vca); }
+.kiz-link:hover { color: var(--ink); }
+@media (max-width: 900px) {
+    .kiz-konsole-zeile { flex-wrap: wrap; }
+  .kiz-konsole-zeile input { min-width: 0; }
+}
+/* C750 Teil 2: Bereich WERKZEUGE -- eine Zeile je Werkzeug, Bedienelemente untereinander statt nebeneinander (C299) */
+.kiz-wz-liste { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.kiz-wz-zeile { background: var(--field); border: 1px solid var(--hair); padding: 6px 8px; display: flex;
+  flex-direction: column; gap: 3px; min-width: 0; }
+.kiz-wz-kopf { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.kiz-wz-name { color: var(--vca); font-family: ui-monospace, Consolas, monospace; }
+.kiz-wz-stufe { font-size: 10.5px; letter-spacing: 0.04em; color: var(--muted); }
+.kiz-wz-zeile .note { overflow-wrap: anywhere; }
+.kiz-wz-aktion { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.kiz-wz-aktion button { font: inherit; font-size: 11px; padding: 3px 12px; cursor: pointer; background: transparent;
+  color: var(--vca); border: 1px solid var(--vca); }
+.kiz-wz-grund { color: var(--muted); font-size: 11px; }
+.kiz-wz-ergebnis { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--good); color: var(--ink); }
+.kiz-wz-ergebnis.abgelehnt { border-color: var(--bad); }
+.kiz-wz-frage { white-space: pre-wrap; }
+.kiz-wz-bedarf-titel { margin-top: 10px; }
+.led-dot.kiz-wz-eigen::before { background: var(--good); }
+.led-dot.kiz-wz-kandidat::before { background: var(--warn); }
+:root {
+  --hl-kw-fg: #ffe14d; --hl-kw-bg: #7a1020;
+  --hl-kom-fg: #a6f5a0; --hl-kom-bg: #14532d;
+  --hl-str-fg: #d9b8ff; --hl-str-bg: #3b1a5c;
+  --hl-chr-fg: #ffb3d9; --hl-chr-bg: #3b1a5c;
+  --hl-opz: #6aa8ff; --hl-int: #ff5f5f; --hl-flt: #ffa546; --hl-hex: #ffc46b; --hl-bin: #ff8c7a;
+  --hl-fn: #5fe0d0; --hl-label-fg: #9fd3ff; --hl-label-bg: #123456; --hl-pre-fg: #ff79c6; --hl-pre-bg: #3a0d2e;
+}
+.hw-auswahl { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.hw-auswahl button { font: inherit; font-size: 10px; padding: 3px 10px; border-radius: 0; cursor: pointer; background: var(--field); border: 1px solid var(--hair); color: var(--muted); }
+.hw-auswahl button.active { color: var(--ink); border-color: var(--accent); }
+.zkib-liste { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.zkib-zeile { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12px; }
+.zkib-name { min-width: 130px; font-weight: 600; color: var(--ink); }
+.zkib-zahl { min-width: 90px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.vb-kategorie h3 { margin: .8rem 0 .4rem; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent); }
+.vb-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: .7rem; }
+.vb-angaben { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .6rem; margin: .2rem 0; font-size: .78rem; }
+.vb-angaben dt { color: var(--muted); }
+.vb-angaben dd { margin: 0; }
+.zielformat-box { width: min(1100px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+.zielformat-rahmen { flex: 1; min-height: 12rem; max-height: 64vh; overflow: auto; margin: .4rem 0 0;
+  background: var(--field); border: 1px solid var(--hair); }
+.zielformat-inhalt { margin: 0; padding: .6rem; line-height: 1.35; white-space: pre; tab-size: 4; }
+.zielformat-inhalt.hl-spalten-2 { column-count: 2; column-gap: 1.6rem; column-rule: 1px solid var(--hair); }
+.zielformat-inhalt.hl-spalten-3 { column-count: 3; column-gap: 1.6rem; column-rule: 1px solid var(--hair); }
+.zf-einst { font-size: .75rem; color: var(--muted); display: inline-flex; align-items: center; gap: .25rem; }
+.muster-bild { display: block; image-rendering: pixelated; }
+/* Hervorhebung, Schema 'dezent': nur die allgemeine Palette */
+.hl-nr { color: var(--muted); opacity: .55; user-select: none; }
+.hl-schema-dezent .hl-kw, .hl-schema-dezent .hl-tag { color: var(--accent); }
+.hl-schema-dezent .hl-kw, .hl-schema-dezent .hl-label { font-weight: 600; }
+.hl-schema-dezent .hl-str, .hl-schema-dezent .hl-chr, .hl-schema-dezent .hl-label { color: var(--good); }
+.hl-schema-dezent .hl-kom { color: var(--muted); font-style: italic; }
+.hl-schema-dezent .hl-int, .hl-schema-dezent .hl-flt, .hl-schema-dezent .hl-hex, .hl-schema-dezent .hl-bin,
+.hl-schema-dezent .hl-sprung, .hl-schema-dezent .hl-attr { color: var(--warn); }
+.hl-schema-dezent .hl-fn { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+.hl-schema-dezent .hl-pre { color: var(--bad); }
+/* Schema 'kräftig' (Owner-Vorgabe): Schrift auf farbigem Grund */
+.hl-schema-kraeftig .hl-kw, .hl-schema-kraeftig .hl-tag { color: var(--hl-kw-fg); background: var(--hl-kw-bg); font-weight: 600; }
+.hl-schema-kraeftig .hl-kom { color: var(--hl-kom-fg); background: var(--hl-kom-bg); }
+.hl-schema-kraeftig .hl-str { color: var(--hl-str-fg); background: var(--hl-str-bg); }
+.hl-schema-kraeftig .hl-chr { color: var(--hl-chr-fg); background: var(--hl-chr-bg); }
+.hl-schema-kraeftig .hl-opz { color: var(--hl-opz); font-weight: 600; }
+.hl-schema-kraeftig .hl-int { color: var(--hl-int); }
+.hl-schema-kraeftig .hl-flt { color: var(--hl-flt); }
+.hl-schema-kraeftig .hl-hex { color: var(--hl-hex); }
+.hl-schema-kraeftig .hl-bin { color: var(--hl-bin); }
+.hl-schema-kraeftig .hl-fn { color: var(--hl-fn); }
+.hl-schema-kraeftig .hl-label { color: var(--hl-label-fg); background: var(--hl-label-bg); font-weight: 600; }
+.hl-schema-kraeftig .hl-sprung, .hl-schema-kraeftig .hl-attr { color: var(--hl-flt); }
+.hl-schema-kraeftig .hl-pre { color: var(--hl-pre-fg); background: var(--hl-pre-bg); }
+.hl-schema-kraeftig [class^="hl-"]:not(.hl-nr):not(.hl-hexzeile):not(.hl-versatz):not(.hl-ascii):not(.hl-bits) { border-radius: 2px; }
+.hl-versatz { color: var(--muted); }
+.hl-hexspalte { color: var(--ink); }
+.hl-ascii { color: var(--good); }
+.hl-bits { color: var(--accent); letter-spacing: .05em; }
+.hl-hexzeile .hl-an { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--ink); }
+.vca-beispiel { border: 1px solid var(--hair); border-radius: 6px; padding: .55rem .7rem; display: flex;
+                flex-direction: column; gap: .3rem; min-width: 0; }
+.vca-beispiel p { margin: 0; font-size: .82rem; }
+.vb-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.vb-marke { font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; padding: .05rem .4rem;
+            border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.vb-struktur { color: var(--good); }
+.vb-asm { color: var(--muted); }
+.vb-knoepfe { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: auto; }
+.vb-knoepfe a, .vb-knoepfe button { font: inherit; font-size: .8rem; padding: .2rem .6rem; border-radius: 4px;
+                                    border: 1px solid var(--accent); color: var(--accent);
+                                    background: transparent; text-decoration: none; cursor: pointer; }
+
+:root { --hl-typ: #8be9fd; --hl-konst: #bd93f9; --hl-dek: #f1fa8c; --hl-schluessel: #9fd3ff; --hl-abschnitt: #ffe14d; --hl-fett: #ffffff;
+  --hl-kursiv: #dbe6f3; --hl-code: #a6f5a0; --hl-link: #6aa8ff; --hl-var: #ff9ec4; }
+.zielformat-inhalt .hl-typ { color: var(--hl-typ); } .zielformat-inhalt .hl-konst { color: var(--hl-konst); } .zielformat-inhalt .hl-dek { color: var(--hl-dek); }
+.zielformat-inhalt .hl-schluessel { color: var(--hl-schluessel); } .zielformat-inhalt .hl-abschnitt { color: var(--hl-abschnitt); font-weight: 700; }
+.zielformat-inhalt .hl-fett { color: var(--hl-fett); font-weight: 700; } .zielformat-inhalt .hl-kursiv { color: var(--hl-kursiv); font-style: italic; }
+.zielformat-inhalt .hl-code { color: var(--hl-code); } .zielformat-inhalt .hl-link { color: var(--hl-link); text-decoration: underline; }
+.zielformat-inhalt .hl-var { color: var(--hl-var); }
+[hidden] { display: none !important; }
+/* ---- Seiten: die Seite füllt das Fenster, Boxen teilen sich die Höhe ---- */
+.kz-reiter { display: flex; flex-wrap: wrap; gap: 4px; }
+.kz-reiter button { letter-spacing: 0.08em; font-size: 10.5px; padding: 4px 10px; color: var(--muted); border-color: var(--hair); }
+.kz-reiter button.active { color: var(--accent); border-color: var(--accent); }
+.kz-seiten { flex: 1 1 auto; min-height: 0; display: flex; }
+.kz-seite { flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.kz-seite > .panel { margin: 0; padding: 8px 10px; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.kz-seite > .panel > :not(.kz-fuell):not(.kiz-verlauf):not(.vca-beispiele) { flex: 0 0 auto; }
+.kz-fuell { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.kz-werkstatt { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+.kz-werkstatt > [data-panel-id="kiz-werkstatt"] { grid-row: 1 / -1; }
+.kz-auftrag { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+.kz-programme, .kz-pruefen { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.kz-zweispaltig { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.kz-zweispaltig > div { display: flex; flex-direction: column; }
+.kz-zweispaltig > div > :not(.kz-fuell) { flex: 0 0 auto; }
+.kiz-programm { margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kiz-tabelle td { overflow-wrap: anywhere; }
+.kz-blaettern { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 24px; }
+.kz-blaettern.kz-aus { visibility: hidden; }
+.kz-blaettern button { padding: 1px 10px; }
+.kz-feld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); margin-bottom: 8px; min-width: 0; flex: 1 1 0; }
+.kz-feld textarea { resize: none; font-family: ui-monospace, Consolas, monospace; }
+.kz-zeile { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.kz-zeile > button { margin-bottom: 8px; }
+.kz-seite > .panel > label.kz-feld { flex: 0 0 auto; }
+.kz-eintrag { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid var(--hair); min-width: 0; }
+.kz-eintrag > b { flex: 0 1 auto; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+.kz-eintrag > .note { flex: 1 1 0; font-size: 11.5px; overflow-wrap: anywhere; }
+.kz-eintrag > .reiter-led { margin-right: 0; }
+.kz-hilfetext .kz-eintrag > .reiter-led { display: none; }
+.kz-hilfetext .kz-eintrag > b { flex: 0 0 34ch; font-family: ui-monospace, Consolas, monospace; color: var(--accent); }
+.kz-textzeile { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; white-space: pre-wrap; display: block; padding: 2px 4px; border-bottom: 0; }
+.reiter-led[data-zustand="fehler"] { background: var(--bad); border-color: var(--bad); box-shadow: 0 0 6px var(--bad); }
+.kz-beispiele .vca-beispiele { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.kz-beispiele .vb-reiter { flex: 0 0 auto; }
+.kz-beispiele #vca-reiter-inhalt { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.vb-angaben { grid-template-columns: max-content minmax(0, 1fr); }
+.vb-angaben dd { min-width: 0; overflow-wrap: anywhere; }
+.zielformat-kopf { flex-wrap: wrap; }
+body[data-beendet="1"] .kz-seiten { opacity: 0.35; pointer-events: none; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .kz-seite, .kz-werkstatt, .kz-auftrag, .kz-programme, .kz-pruefen { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(320px, max-content); }
+  .kz-werkstatt > [data-panel-id="kiz-werkstatt"] { grid-row: auto; }
+  .kz-hilfetext .kz-eintrag { flex-wrap: wrap; }
+  .kz-hilfetext .kz-eintrag > b { flex-basis: 100%; }
+}

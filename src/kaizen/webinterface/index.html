@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KAIZEN-IDE</title>
+  <link rel="icon" href="kaizen.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="basis.css">
+  <link rel="stylesheet" href="kaizen.css">
+</head>
+<!-- Die KAIZEN-IDE: eigenes Programm (`kaizen ide`), eigene Adresse, kein Wirt nötig. Dieselbe Seite liefert der ZENITH-Kern unter
+     /kaizen/ aus; was es nur dort gibt (Owner-Token, Freigaben, Weg ins Studio), trägt data-nur="kern" und bleibt sonst verborgen, was es
+     nur im eigenen Programm gibt, trägt data-nur="programm" (gemeinsam.js fragt GET /v1/kaizen/stand). -->
+<body data-owner-zustand="aus" data-modus="">
+  <header class="pw-kopf" id="pw-kopf">
+    <img class="pw-marke" src="kaizen.svg" alt="" width="22" height="22">
+    <span class="pw-titel">KAIZEN-IDE</span>
+    <span class="pw-kern note" id="pw-kern" title="Version und Zeit der letzten Antwort">wird abgefragt …</span>
+    <nav class="kz-reiter" id="kz-reiter" role="tablist" aria-label="Seiten der KAIZEN-IDE">
+      <button type="button" role="tab" id="kz-tab-werkstatt" data-seite="werkstatt" class="active">WERKSTATT</button>
+      <button type="button" role="tab" id="kz-tab-auftrag" data-seite="auftrag">AUFTRAG</button>
+      <button type="button" role="tab" id="kz-tab-beispiele" data-seite="beispiele">BEISPIELE</button>
+      <button type="button" role="tab" id="kz-tab-programme" data-seite="programme">PROGRAMME</button>
+      <button type="button" role="tab" id="kz-tab-pruefen" data-seite="pruefen" data-nur="programm" hidden>PRÜFEN &amp; ZIELE</button>
+      <button type="button" role="tab" id="kz-tab-werkzeuge" data-seite="werkzeuge">WERKZEUGE</button>
+      <button type="button" role="tab" id="kz-tab-hilfe" data-seite="hilfe" data-nur="programm" hidden>HILFE</button>
+    </nav>
+    <span class="pw-raum"></span>
+    <label class="pw-token" for="gov-token" data-nur="kern" hidden><span class="led-dot led-owner pw-token-led" id="pw-token-led" role="img"
+      aria-label="Owner-Token nicht eingetragen" title="Owner-Token nicht eingetragen"></span>Owner-Token
+      <input id="gov-token" type="password" autocomplete="off" spellcheck="false" placeholder="nur zum Überschreiben gespeicherter Programme"></label>
+    <a class="pw-studio-link" href="/?view=vca" data-nur="kern" hidden title="Zurück ins ZENITH Studio">Studio</a>
+    <button type="button" id="kz-beenden" data-nur="programm" hidden title="Das Programm KAIZEN-IDE beenden">Beenden</button>
+  </header>
+
+  <main class="kz-seiten" id="kaizen-seite">
+    <!-- ==================== WERKSTATT ==================== -->
+    <section class="kz-seite kz-werkstatt" data-seite="werkstatt">
+      <article class="panel" data-panel-id="kiz-werkstatt">
+        <h2><span class="reiter-led" data-led-box="kiz-werkstatt" data-zustand="aus" aria-hidden="true"></span><i class="hi" aria-hidden="true">🛠️</i>KIZ-WERKSTATT <span class="note">Programme bauen, ausführen, Schritt für Schritt verfolgen, prüfen</span></h2>
+        <div class="kiz-verlauf" id="kiz-verlauf" aria-live="polite"></div>
+        <div class="kiz-eingabe">
+          <input type="text" id="kiz-auftrag" spellcheck="false" autocomplete="off"
+                 placeholder="PUSHI:6 PUSHI:7 MUL OUT HALT  ·  ausführen 3 4  ·  schritte  ·  prüfen  ·  nach c  ·  speichern name  ·  hilfe">
+          <button type="button" id="kiz-senden">Senden</button>
+        </div>
+        <p class="note kiz-programm" id="kiz-programm">Programm: —</p>
+      </article>
+      <article class="panel" data-panel-id="kiz-klartext">
+        <h2>PROGRAMM IM KLARTEXT <span class="note" id="kiz-klartext-note"></span></h2>
+        <div class="kz-fuell kiz-klartext-box" id="kiz-klartext-box" data-blaettern="tr.kiz-zeile">
+          <table class="vca-matrix kiz-tabelle" id="kiz-tabelle"></table>
+        </div>
+      </article>
+      <article class="panel" data-panel-id="kiz-binaeransicht">
+        <h2>KIZ-BINÄR <span class="note" id="kiz-binaer-note">so steht es in der Datei</span></h2>
+        <div class="kz-fuell kiz-binaer" id="kiz-binaer" data-blaettern=".kiz-binzeile"></div>
+        <div class="kiz-binaer-legende" id="kiz-binaer-legende"></div>
+      </article>
+    </section>
+
+    <!-- ==================== AUFTRAG ==================== -->
+    <section class="kz-seite kz-auftrag" data-seite="auftrag" hidden>
+      <article class="panel" data-panel-id="kiz-job">
+        <h2><i class="hi" aria-hidden="true">📝</i>PROGRAMMIERAUFTRAG <span class="note">Auftrag in Worten und Testfälle → KIZ-Bitcode, VM-Prüfung, Ziel</span></h2>
+        <p class="stand-zeile" id="job-anschluss">Modell: wird abgefragt …</p>
+        <label class="kz-feld">Auftrag<input type="text" id="job-zweck" maxlength="400" placeholder="Summe zweier Zahlen"></label>
+        <label class="kz-feld">Testfälle, einer je Zeile: Eingaben = Ausgaben (mindestens zwei)
+          <textarea id="job-faelle" rows="5" spellcheck="false" placeholder="2 3 = 5&#10;10 20 = 30"></textarea></label>
+        <div class="kz-zeile">
+          <label class="kz-feld">Ziel<select id="job-ziel"><option value="auto">automatisch</option></select></label>
+          <label class="kz-feld">Name<input type="text" id="job-name" maxlength="40" placeholder="summe"></label>
+        </div>
+        <div class="kz-zeile"><button type="button" id="job-bauen">Bauen und prüfen</button><span class="gov-msg" id="job-meldung" role="status"></span></div>
+      </article>
+      <article class="panel" data-panel-id="kiz-job-ergebnis">
+        <h2>ERGEBNIS <span class="note" id="job-stand">noch kein Auftrag</span></h2>
+        <div class="kz-fuell kz-ergebnis" id="job-ergebnis" data-blaettern=":scope > *"><p class="note">Das Ergebnis jedes Auftrags steht hier: Urteil, Testfälle auf der VM, Rundreise im Ziel, erzeugte Dateien.</p></div>
+      </article>
+    </section>
+
+    <!-- ==================== BEISPIELE ==================== -->
+    <section class="kz-seite kz-beispiele" data-seite="beispiele" hidden>
+      <article class="panel" data-panel-id="kaizen-beispiele">
+        <h2><i class="hi" aria-hidden="true">🎮</i>KAIZEN-BEISPIELE <span class="note" id="beispiele-stand">Beispiele werden geladen …</span></h2>
+        <div class="vca-beispiele" id="vca-beispiele"><p class="note">Beispiele werden geladen …</p></div>
+      </article>
+    </section>
+
+    <!-- ==================== PROGRAMME ==================== -->
+    <section class="kz-seite kz-programme" data-seite="programme" hidden>
+      <article class="panel" data-panel-id="kiz-ablage" data-nur="programm" hidden>
+        <h2><i class="hi" aria-hidden="true">💾</i>GESPEICHERTE PROGRAMME <span class="note" id="ablage-stand">wird geladen …</span></h2>
+        <div class="kz-fuell" id="ablage-liste" data-blaettern=".kz-eintrag"></div>
+      </article>
+      <article class="panel" data-panel-id="zenith-kib">
+        <h2><i class="hi" aria-hidden="true">📚</i>BIBLIOTHEK AUS ZENITH-FUNKTIONEN <span class="note" id="zkib-zeile">wird geladen …</span></h2>
+        <p class="note" id="zkib-summe"></p>
+        <div class="kz-fuell zkib-liste" id="zkib-pakete" role="list" aria-label="Einträge je Paket" data-blaettern=".zkib-zeile"></div>
+        <p class="note" id="zkib-gruende"></p>
+      </article>
+    </section>
+
+    <!-- ==================== PRÜFEN & ZIELE ==================== -->
+    <section class="kz-seite kz-pruefen" data-seite="pruefen" hidden>
+      <article class="panel" data-panel-id="kiz-pruefer">
+        <h2><i class="hi" aria-hidden="true">🔎</i>PRÜFER <span class="note" id="pruefer-stand">das Programm der Werkstatt</span></h2>
+        <div class="kz-fuell" id="pruefer-liste" data-blaettern=".kz-eintrag"></div>
+      </article>
+      <article class="panel" data-panel-id="kiz-ziele">
+        <h2><i class="hi" aria-hidden="true">🎯</i>ZIELE <span class="note" id="ziele-stand">was dieses Programm darstellen kann</span></h2>
+        <div class="kz-fuell" id="ziele-liste" data-blaettern=".kz-eintrag"></div>
+      </article>
+    </section>
+
+    <!-- ==================== WERKZEUGE ==================== -->
+    <section class="kz-seite kz-werkzeuge" data-seite="werkzeuge" hidden>
+      <article class="panel" data-panel-id="kiz-werkzeuge">
+        <h2><i class="hi" aria-hidden="true">🧰</i>WERKZEUGE <span class="note" id="kiz-wz-summe">KIZ-Werkzeuge</span></h2>
+        <p class="stand-zeile" id="kiz-wz-stand" data-art="messung">wird geladen …</p>
+        <div class="kz-fuell kz-zweispaltig">
+          <div class="kz-fuell"><ul class="kiz-wz-liste kz-fuell" id="kiz-wz-liste" data-blaettern=".kiz-wz-zeile"></ul></div>
+          <div class="kz-fuell">
+            <h3 class="kiz-box-titel kiz-wz-bedarf-titel">BEDARF <span class="note" id="kiz-wz-bedarf-summe"></span></h3>
+            <ul class="kiz-wz-liste kz-fuell" id="kiz-wz-bedarf" data-blaettern=".kiz-wz-zeile"></ul>
+          </div>
+        </div>
+        <div class="kiz-wz-ergebnis" id="kiz-wz-ergebnis" role="status" hidden></div>
+        <p class="note" id="kiz-wz-hinweis">Kandidaten sind nutzbar, ihre Ergebnisse tragen „ungeprüftes Eigenwerkzeug“. Freigaben gibt es nur am ZENITH-Kern (Owner-Token).</p>
+      </article>
+    </section>
+
+    <!-- ==================== HILFE ==================== -->
+    <section class="kz-seite kz-hilfe" data-seite="hilfe" hidden>
+      <article class="panel" data-panel-id="kiz-hilfe">
+        <h2><i class="hi" aria-hidden="true">📖</i>HILFE <span class="note" id="hilfe-stand"></span></h2>
+        <div class="hw-auswahl" id="hilfe-wahl" role="tablist" aria-label="Teil der Hilfe">
+          <button type="button" role="tab" id="kz-hilfe-werkstatt" data-hilfe="werkstatt" class="active">Werkstatt-Befehle</button>
+          <button type="button" role="tab" id="kz-hilfe-kommandozeile" data-hilfe="kommandozeile">Kommandozeile</button>
+          <button type="button" role="tab" id="kz-hilfe-werkzeuge" data-hilfe="werkzeuge">Agentenwerkzeuge</button>
+          <button type="button" role="tab" id="kz-hilfe-isa" data-hilfe="isa">Befehlssatz</button>
+          <button type="button" role="tab" id="kz-hilfe-zielmatrix" data-hilfe="zielmatrix">Zielmatrix</button>
+        </div>
+        <div class="kz-fuell kz-hilfetext" id="hilfe-text" data-blaettern=".kz-eintrag"></div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Zielformat je Beispiel: Quelltext des gewählten Ziels, Binäres als Hex/ASCII (nie ausgeführt) -->
+  <div id="zielformat-dialog" class="kz-modal zx-fade" hidden>
+    <div class="kz-modal-box zielformat-box" role="dialog" aria-modal="true" aria-labelledby="zielformat-titel">
+      <div class="kz-modal-head zielformat-kopf">
+        <h3 id="zielformat-titel">ZIELFORMAT</h3>
+        <label class="zf-einst" title="Zeilennummern zeigen"><input type="checkbox" id="zielformat-nummern"> Zeilennr.</label>
+        <label class="zf-einst" title="Spalten nebeneinander">Spalten <select id="zielformat-spalten"><option>1</option><option>2</option><option>3</option></select></label>
+        <label class="zf-einst" title="Schriftgröße in Pixeln">Schrift <select id="zielformat-schrift"><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>16</option></select></label>
+        <label class="zf-einst" title="Farbschema der Hervorhebung">Farben <select id="zielformat-schema"><option value="kraeftig">kräftig</option><option value="dezent">dezent</option></select></label>
+        <button id="zielformat-muster" type="button" title="alle Bits als Bild, ein Bit je Pixel" hidden>Musterbild</button>
+        <button id="zielformat-abbrechen" type="button" title="Den laufenden EXE-Bau abbrechen (der Übersetzer wird beendet)" hidden>EXE-Bau abbrechen</button>
+        <button id="zielformat-kopieren" type="button" title="Inhalt in die Zwischenablage">Kopieren</button>
+        <button id="zielformat-schliessen" type="button" class="zx-close" title="Schließen (Esc)">✕</button>
+      </div>
+      <div class="hw-auswahl" id="zielformat-wahl" role="radiogroup" aria-label="Zielformat wählen"></div>
+      <p class="note" id="zielformat-info"></p>
+      <div class="zielformat-rahmen"><pre class="zielformat-inhalt" id="zielformat-inhalt"></pre></div>
+    </div>
+  </div>
+  <div id="muster-dialog" class="kz-modal zx-fade" hidden>
+    <div class="kz-modal-box zielformat-box" role="dialog" aria-modal="true" aria-labelledby="muster-titel">
+      <div class="kz-modal-head">
+        <h3 id="muster-titel">MUSTERBILD</h3>
+        <label class="zf-einst">Byte je Zeile <select id="muster-breite"><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
+        <label class="zf-einst">Zoom <select id="muster-zoom"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></label>
+        <button id="muster-schliessen" type="button" class="zx-close" title="Schließen (Esc)">✕</button>
+      </div>
+      <p class="note" id="muster-info"></p>
+      <div class="zielformat-rahmen"><canvas id="muster-bild" class="muster-bild"></canvas></div>
+    </div>
+  </div>
+  <div id="kiz-konsole" class="kz-modal zx-fade" hidden>
+    <div class="kz-modal-box kiz-konsole-box" role="dialog" aria-modal="true" aria-labelledby="kiz-konsole-titel">
+      <div class="kz-modal-head">
+        <h3 id="kiz-konsole-titel">KAIZEN-KONSOLE</h3>
+        <button id="kiz-konsole-schliessen" type="button" class="zx-close" title="Schließen (Esc)">✕</button>
+      </div>
+      <pre id="kiz-konsole-ausgabe" class="kiz-konsole-ausgabe"></pre>
+      <div class="kiz-konsole-zeile">
+        <span class="kiz-konsole-prompt">eingaben&gt;</span>
+        <input type="text" id="kiz-konsole-eingabe" spellcheck="false" autocomplete="off"
+               placeholder="Zahlen, z. B. 3 4 -- Enter führt das Programm damit aus">
+        <button type="button" id="kiz-konsole-los">Ausführen</button>
+      </div>
+    </div>
+  </div>
+  <!-- Nur am ZENITH-Kern: das Token wird erst abgefragt, wenn der Kern es für einen Schritt verlangt -->
+  <div id="zx-token" class="kz-modal zx-fade" hidden>
+    <div class="kz-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="zx-token-title">
+      <h3 id="zx-token-title">Owner-Freigabe</h3>
+      <p id="zx-token-text" class="cap-desc"></p>
+      <label class="kz-modal-field">Token
+        <input id="zx-token-eingabe" type="password" autocomplete="off" spellcheck="false" placeholder="Token hier einfügen">
+      </label>
+      <p id="zx-token-grund" class="gov-msg warn" role="status"></p>
+      <div class="kz-modal-actions">
+        <button id="zx-token-cancel" type="button" title="Abbrechen (Esc)">Abbrechen</button>
+        <button id="zx-token-ok" type="button" title="Bestätigen (Enter)">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+  <!-- Nachfrage vor folgenreichen Schritten (Überschreiben, Beenden, Freigabe) -->
+  <div id="zx-frage" class="kz-modal zx-fade" hidden>
+    <div class="kz-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="zx-frage-titel">
+      <h3 id="zx-frage-titel">Nachfrage</h3>
+      <p id="zx-frage-text" class="cap-desc kiz-wz-frage"></p>
+      <div class="kz-modal-actions">
+        <button id="zx-frage-nein" type="button" title="Abbrechen (Esc)">Abbrechen</button>
+        <button id="zx-frage-ja" type="button" title="Bestätigen">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+  <script src="gemeinsam.js" defer></script>
+  <script src="anzeige.js" defer></script>
+  <script src="werkstatt.js" defer></script>
+  <script src="beispiele.js" defer></script>
+  <script src="werkzeuge.js" defer></script>
+  <script src="seiten.js" defer></script>
+</body>
+</html>

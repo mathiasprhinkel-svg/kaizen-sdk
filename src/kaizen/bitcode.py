@@ -1,0 +1,524 @@
+# SPDX-License-Identifier: Apache-2.0
+"""KAIZEN Bitcode -- die kanonische Programmform für Ausführung und
+Maschine-Maschine-Austausch.
+
+Ein Bitcode-Container ist der **ISA-Teil** eines `.kiz` (siehe
+`container.py`): Magic 0x4B, Teil-Kennung 0x49 ('I'), ISA-Version, CRC32,
+danach der bitgepackte Programmstrom der ISA v0.5 (16-Bit-
+Instruktionszahl + Präfixcodes + Operandenfelder). Kein Text, kein JSON:
+zwei Maschinen tauschen Programme ausschließlich in dieser Form aus; die
+Instruktionsliste in Textform ist nur eine Sicht für Menschen/Tests.
+
+Container ohne Prüfsumme (bis 0.5.281 geschrieben) werden weiterhin
+gelesen -- `unpack_container()` erkennt sie am Kopf.
+
+Zielstrukturen (Targets) werden AUS dem Bitcode erzeugt:
+  - "vm"     : der eingebaute Interpreter (run_bitcode)
+  - "python" : Python-Quelltext einer Funktion `kaizen_program(inputs)`,
+               die dasselbe Ergebnis liefert wie die VM (erstes Nicht-VM-
+               Target; beweist den Pfad Bitcode -> Zielstruktur)
+"""
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from .container import MAGIC, PART_ISA, checksum, pack_container, unpack_container
+from .interpreter_v5 import RunResultV5, run_v5
+from .isa import KaizenDecodeError
+from .isa_v5 import decode_program_v5, encode_program_v5, validate_program_v5
+from .registers import WIDTH_BITS, WIDTH_CODE
+
+BITCODE_MAGIC = MAGIC
+BITCODE_ISA_VERSION = 5
+#: die Registerbefehle der Grund-ISA und die Breite in Bit je 2-Bit-Breitencode (`registers.WIDTH_BITS`/`WIDTH_CODE`)
+REGISTERBEFEHLE = frozenset({"RALLOC", "RFREE", "RLOAD", "RSTORE"})
+REGISTERBITS = {WIDTH_CODE[breite]: WIDTH_BITS[breite] for breite in WIDTH_CODE}
+
+
+def pack_bitcode(instructions: list[str], *, klartext: dict[str, str] | None = None) -> bytes:
+    """Instruktionsliste -> Bitcode-Container (ISA-Teil, mit Prüfsumme); `klartext` hängt Titel, Zielplattform
+    und Beschreibung lesbar ans Ende (Owner-Auftrag 9) -- der Bitstrom bleibt derselbe."""
+    return pack_container(PART_ISA, BITCODE_ISA_VERSION, encode_program_v5(instructions), klartext=klartext)
+
+
+def unpack_bitcode(bitcode: bytes) -> list[str]:
+    """Bitcode-Container -> Instruktionsliste.
+
+    Prüft Magic, Teil-Kennung, Prüfsumme und ISA-Version. Ein
+    Container mit anderem Teil fällt hier mit einer klaren Meldung durch, statt als
+    wirrer Bitstrom dekodiert zu werden.
+
+    **Liest v6** (ADR-0268): der v6-Decoder versteht den Escape-Präfix
+    und fällt für jeden Strom ohne Escape auf dasselbe Ergebnis wie der
+    v5-Decoder zurück -- ein v5-Strom ist ein v6-Strom ohne erweiterte
+    Instruktionen.
+
+    Vorher rief diese Funktion `decode_program_v5`, und damit konnte
+    **kein Backend** ein Programm mit Gleitkomma, `CALLI`, Heap oder
+    festen Breiten übersetzen: die 54 erweiterten Instruktionen liefen
+    nur in der VM. Der Fehler war beim Erweitern der ISA nicht
+    aufgefallen, weil die Backends danach nicht gegengeprüft wurden.
+    """
+    from .codec_v6 import decode_program_v6
+
+    container = unpack_container(bitcode, expect=PART_ISA)
+    if container.version != BITCODE_ISA_VERSION:
+        raise KaizenDecodeError(
+            f"unsupported KAIZEN ISA version {container.version} (expected {BITCODE_ISA_VERSION})")
+    return decode_program_v6(container.payload)
+
+
+def as_isa(data: bytes) -> bytes:
+    """Sicherstellen, dass hier ein gültiger ISA-Teil vorliegt.
+
+    Es gibt nur eine Form -- KAIZEN ist eine Sprache für Maschinen,
+    und ein Programm **ist** sein Bitcode, statt aus Text erzeugt zu
+    werden.
+
+    Geblieben ist die Rolle als *eine* Stelle, an der entschieden wird,
+    was als Programm durchgeht. Was kein Container ist, wird hier
+    abgewiesen -- mit einer Meldung, nicht mit wirren Instruktionen.
+    """
+    from .container import looks_like_container
+
+    if not looks_like_container(data):
+        raise KaizenDecodeError(
+            "kein KAIZEN-Container: ein Programm ist sein Bitcode "
+            "-- Instruktionen packt `pack_bitcode([...])`.")
+    return data
+
+
+def bitcode_info(bitcode: bytes) -> dict[str, Any]:
+    bitcode = as_isa(bitcode)
+    container = unpack_container(bitcode, expect=PART_ISA)
+    program = unpack_bitcode(bitcode)
+    return {"isa_version": container.version, "instructions": len(program),
+            "container_bytes": len(bitcode), "stream_bytes": len(container.payload),
+            "checksum": None if container.legacy else f"{checksum(container.payload):08X}",
+            "legacy_container": container.legacy, "klartext": container.klartext}
+
+
+def run_bitcode(bitcode: bytes, *, inputs: list[int] | tuple[int, ...] = (), **run_kwargs: Any) -> RunResultV5:
+    """Programm (ISA-Teil) in der VM ausführen."""
+    return run_v5(unpack_bitcode(as_isa(bitcode)), inputs=inputs, **run_kwargs)
+
+
+# --------------------------------------------------------- Klartext-Kontrolle
+_EXPLAIN = {
+    "ADD": "a + b", "SUB": "a - b", "MUL": "a * b", "DIV": "a / b (zur Null gerundet)", "MOD": "a mod b",
+    "NEG": "Vorzeichen umkehren", "AND": "bitweises UND", "OR": "bitweises ODER", "XOR": "bitweises XOR",
+    "NOT": "bitweises Komplement", "SHL": "a << b", "SHR": "a >> b", "EQ": "a == b -> 1/0", "NE": "a != b -> 1/0",
+    "LT": "a < b -> 1/0", "LE": "a <= b -> 1/0", "GT": "a > b -> 1/0", "GE": "a >= b -> 1/0",
+    "DUP": "Top verdoppeln", "POP": "Top verwerfen", "SWAP": "oberste zwei tauschen", "OVER": "zweitoberstes kopieren",
+    "ROT": "a b c -> b c a", "NOP": "nichts", "OUT": "Top ausgeben", "IN": "nächste Eingabe lesen",
+    "LOADI": "Speicher[Adresse vom Stack] laden", "STOREI": "Wert nach Speicher[Adresse vom Stack]",
+    "RET": "Rücksprung", "HALT": "Ende",
+}
+#: dieselben Kurzbedeutungen auf Englisch (Kommandozeile mit `--lang en`, Vorgabe seit 23.11.2026)
+_EXPLAIN_EN = {
+    "ADD": "a + b", "SUB": "a - b", "MUL": "a * b", "DIV": "a / b (rounded toward zero)", "MOD": "a mod b",
+    "NEG": "negate", "AND": "bitwise AND", "OR": "bitwise OR", "XOR": "bitwise XOR",
+    "NOT": "bitwise complement", "SHL": "a << b", "SHR": "a >> b", "EQ": "a == b -> 1/0", "NE": "a != b -> 1/0",
+    "LT": "a < b -> 1/0", "LE": "a <= b -> 1/0", "GT": "a > b -> 1/0", "GE": "a >= b -> 1/0",
+    "DUP": "duplicate top", "POP": "drop top", "SWAP": "swap the top two", "OVER": "copy the second item",
+    "ROT": "a b c -> b c a", "NOP": "nothing", "OUT": "output top", "IN": "read next input",
+    "LOADI": "load memory[address from stack]", "STOREI": "store value to memory[address from stack]",
+    "RET": "return", "HALT": "end",
+}
+#: Kommentare der Klartextform je Sprache (eine Tabelle je Sprache)
+_KLARTEXT = {
+    "de": {"kopf": "; KAIZEN bitcode v{v} -- {n} Instruktionen, {b} Bytes", "call": "Funktion {z} aufrufen",
+           "JMP": "springe nach {z}", "JZ": "springe wenn Top == 0 nach {z}", "JNZ": "springe wenn Top != 0 nach {z}",
+           "pushi": "{w} auf den Stack", "load": "Speicher[{w}] laden", "store": "Top nach Speicher[{w}]",
+           "register": "Register {name}", "erklaerung": _EXPLAIN},
+    "en": {"kopf": "; KAIZEN bitcode v{v} -- {n} instructions, {b} bytes", "call": "call function {z}",
+           "JMP": "jump to {z}", "JZ": "jump to {z} if top == 0", "JNZ": "jump to {z} if top != 0",
+           "pushi": "push {w}", "load": "load memory[{w}]", "store": "store top to memory[{w}]",
+           "register": "register {name}", "erklaerung": _EXPLAIN_EN},
+}
+
+
+def disassemble_bitcode(bitcode: bytes, *, sprache: str = "de") -> list[str]:
+    """Bitcode -> Klartext zur Kontrolle: Marken für Sprungziele (L<idx>) und
+    Aufrufziele (F<idx>), je Instruktion Mnemonik mit symbolischem Operanden
+    und Kommentar in der Sprache `sprache` (de, en). Die Textform ist VERLUSTFREI:
+    `reassemble()` liefert exakt denselben Bitcode zurück (Test); Kommentare
+    ab ';' liest es nicht."""
+    k = _KLARTEXT[sprache if sprache in _KLARTEXT else "de"]
+    program = unpack_bitcode(bitcode)
+    parsed = validate_program_v5(program)
+    call_targets = {ops[0] for name, ops in parsed if name == "CALL"}
+    jump_targets = {ops[0] for name, ops in parsed if name in ("JMP", "JZ", "JNZ")} - call_targets
+    # die Containerversion steht im Kopf (Magic, Teil, Version); bitcode[1] ist die Teilkennung 0x49 (Befund 15.11.2026)
+    version = unpack_container(as_isa(bitcode), expect=PART_ISA).version
+    lines: list[str] = [k["kopf"].format(v=version, n=len(parsed), b=len(bitcode))]
+    for index, (name, ops) in enumerate(parsed):
+        if index in call_targets:
+            lines.append(f"F{index}:")
+        if index in jump_targets:
+            lines.append(f"L{index}:")
+        zusatz = (" (FP)" if ops and ops[0] == 0 else " (SP)" if ops and ops[0] == 1 else "")
+        if name == "CALL":
+            text, note = f"CALL:@F{ops[0]}", k["call"].format(z=f"F{ops[0]}")
+        elif name in ("JMP", "JZ", "JNZ"):
+            label = f"F{ops[0]}" if ops[0] in call_targets else f"L{ops[0]}"
+            text, note = f"{name}:@{label}", k[name].format(z=label)
+        elif name == "PUSHI":
+            text, note = f"PUSHI:{ops[0]}", k["pushi"].format(w=ops[0])
+        elif name == "LOAD":
+            text, note = f"LOAD:{ops[0]}", k["load"].format(w=ops[0]) + zusatz
+        elif name == "STORE":
+            text, note = f"STORE:{ops[0]}", k["store"].format(w=ops[0]) + zusatz
+        elif ops:
+            text, note = name + ":" + ":".join(str(o) for o in ops), k["register"].format(name=name)
+        else:
+            text, note = name, k["erklaerung"].get(name, name)
+        lines.append(f"    {text:<16} ; {index:>5}: {note}")
+    return lines
+
+
+def reassemble(lines: list[str]) -> bytes:
+    """Klartextform (Ausgabe von `disassemble_bitcode`, auch von Hand
+    geändert) -> Bitcode. Kommentare ab ';' werden ignoriert."""
+    from .isa_v5 import assemble_v5
+
+    cleaned = []
+    for raw in lines:
+        text = raw.split(";", 1)[0].strip()
+        if text:
+            cleaned.append(text)
+    return pack_bitcode(assemble_v5(cleaned))
+
+
+# ------------------------------------------------------------------ Targets
+def _semantik_quelltext() -> str:
+    """Die normative Semantik als Quelltext für das erzeugte Programm."""
+    from .semantik import als_python_quelltext
+
+    return als_python_quelltext("    ")
+
+
+def compile_bitcode_to_python(bitcode: bytes, *, function_name: str = "kaizen_program") -> str:
+    """Bitcode -> Python-Quelltext. Erzeugt eine Funktion, die das Programm
+    als Zustandsmaschine (pc-Dispatch) ausführt -- keine Abhängigkeit von
+    diesem Paket, reines Standard-Python; Semantik identisch zur VM
+    (Rundung zur Null, Fehler als RuntimeError). Registerbefehle (RALLOC
+    u. a.) rechnen wie der Register-Pool der VM (Platz, Breite, Sicht);
+    ihre zwei Zustandszeilen stehen nur in Programmen, die sie benutzen."""
+    from .codec_v6 import validate_program_v6
+
+    program = unpack_bitcode(bitcode)
+    parsed = validate_program_v6(program)
+    lines = [
+        f"def {function_name}(inputs=(), max_steps={10**6}, memory_cells=65536, max_call_depth=4096):",
+        "    # Standardbibliothek, INNERHALB der Funktion: der erzeugte Code",
+        "    # bleibt damit eine einzelne, kopierbare Funktion ohne",
+        "    # Modulkopf -- und ohne jede Abhängigkeit von diesem Paket.",
+        "    import math as _math, struct as _struct",
+        "    def tdiv(a, b):",
+        "        q = abs(a) // abs(b)",
+        "        return q if (a >= 0) == (b >= 0) else -q",
+        "    # Ein double liegt als IEEE-754-Bitmuster in einer Zelle --",
+        "    # die Zelle bleibt damit typfrei, so wie in der VM.",
+        "    M64 = (1 << 64) - 1",
+        "    M32 = (1 << 32) - 1",
+        "    def f2b(v): return int.from_bytes(_struct.pack('<d', v), 'little')",
+        "    def b2f(b): return _struct.unpack('<d', (b & M64).to_bytes(8, 'little'))[0]",
+        # ADR-0303 Stufe 1: die normative Semantik woertlich, aus
+        # `semantik.py`. Kein Nachbau -- ändert sie sich, ändert sich
+        # der erzeugte Code mit.
+        _semantik_quelltext(),
+        "    def s64(v):",
+        "        v &= M64",
+        "        return v - (1 << 64) if v >> 63 else v",
+        "    def s32(v):",
+        "        v &= M32",
+        "        return v - (1 << 32) if v >> 31 else v",
+        "    def sext(v, n):",
+        "        m = (1 << n) - 1",
+        "        v &= m",
+        "        return v - (1 << n) if v >> (n - 1) else v",
+        "    # Derselbe schlichte Belegungsplan wie in der VM: Blöcke werden",
+        "    # wiederverwendet, aber nicht verschmolzen.",
+        "    heap_next, heap_blocks, heap_freed = [16384], {}, {}",
+        "    def halloc(size):",
+        "        if size <= 0: return 0",
+        "        for a, b in list(heap_freed.items()):",
+        "            if b >= size:",
+        "                del heap_freed[a]; heap_blocks[a] = b; return a",
+        "        if heap_next[0] + size > 32768: return 0",
+        "        a = heap_next[0]; heap_next[0] += size; heap_blocks[a] = size; return a",
+        "    def hfree(a):",
+        "        s = heap_blocks.pop(a, None)",
+        "        if s is not None: heap_freed[a] = s",
+        "    stack, calls, mem, out = [], [], {}, []",
+        "    pc, steps, ip = 0, 0, 0",
+        "    while True:",
+        "        steps += 1",
+        "        if steps > max_steps: raise RuntimeError('exceeded max_steps')",
+    ]
+    if any(name in REGISTERBEFEHLE for name, _ in parsed):
+        lines.insert(len(lines) - 5, "    regw, regv = {}, {}   # Register: Platz -> Breite in Bit, Platz -> Wert")
+    _python_verteilen(lines, parsed, 0, len(parsed), 0)
+    lines.append("    return {'result': stack[-1] if stack else None, 'output': out, 'steps': steps, 'stack': list(stack)}")
+    return "\n".join(lines) + "\n"
+
+
+def _python_verteilen(lines: list[str], parsed: list[tuple[str, list[int]]], lo: int, hi: int, tiefe: int) -> None:
+    """ADR-0443: der pc-Verteiler als ausgewogener Baum (`if pc < mitte`) mit Blättern aus höchstens 32 Fällen.
+    Vorher eine einzige `elif`-Kette: ab einigen tausend Instruktionen brach Pythons Parser ab ('too complex to
+    parse'), und jeder Schritt prüfte im Mittel die Hälfte aller Fälle."""
+    einzug = "        " + "    " * tiefe
+    if hi - lo <= 32:
+        for index in range(lo, hi):
+            name, operands = parsed[index]
+            lines.append(f"{einzug}{'if' if index == lo else 'elif'} pc == {index}:")
+            lines.extend(einzug + "    " + b for b in _python_body(name, operands, index))
+        lines.append(f"{einzug}else: raise RuntimeError('program ran past its last instruction without HALT')")
+        return
+    mitte = (lo + hi) // 2
+    lines.append(f"{einzug}if pc < {mitte}:")
+    _python_verteilen(lines, parsed, lo, mitte, tiefe + 1)
+    lines.append(f"{einzug}else:")
+    _python_verteilen(lines, parsed, mitte, hi, tiefe + 1)
+
+
+def _python_extended(name: str, index: int) -> list[str] | None:
+    """Die v6-Instruktionen als Python-Zeilen.
+
+    Getrennt von `_python_body`, damit beim Nachtragen einer Instruktion
+    sichtbar ist, ob sie zur Grund-ISA oder zur Erweiterung gehört --
+    und damit die Grundfassung lesbar bleibt.
+    """
+    nxt = f"pc = {index + 1}"
+    two = "b = stack.pop(); a = stack.pop()"
+    fone = "x = b2f(stack.pop())"
+    ftwo = "b = b2f(stack.pop()); a = b2f(stack.pop())"
+    table: dict[str, list[str]] = {
+        # -- Aufrufe und Stapel ------------------------------------------
+        "PICK": ["n = stack.pop()",
+                 "if not 0 <= n < len(stack): raise RuntimeError('PICK outside the stack')",
+                 "stack.append(stack[-1 - n])"],
+        "DEPTH": ["stack.append(len(stack))"],
+        "NIP": [two, "stack.append(b)"],
+        "TUCK": [two, "stack.extend((b, a, b))"],
+        # -- Ganzzahl ------------------------------------------------------
+        "ABS": ["stack.append(abs(stack.pop()))"],
+        "MIN": [two, "stack.append(min(a, b))"],
+        "MAX": [two, "stack.append(max(a, b))"],
+        "SAR": [two, "stack.append(a >> b)"],
+        "SHRU": [two, "stack.append((a & M64) >> (b & 63))"],
+        "ROL": [two, "n = b & 63; u = a & M64",
+                "stack.append(((u << n) | (u >> (64 - n))) & M64 if n else u)"],
+        "ROR": [two, "n = (64 - (b & 63)) & 63; u = a & M64",
+                "stack.append(((u << n) | (u >> (64 - n))) & M64 if n else u)"],
+        "DIVU": [two, "a &= M64; b &= M64",
+                 "if b == 0: raise RuntimeError('DIVU by zero')", "stack.append(a // b)"],
+        "MODU": [two, "a &= M64; b &= M64",
+                 "if b == 0: raise RuntimeError('MODU by zero')", "stack.append(a % b)"],
+        "LTU": [two, "stack.append(1 if (a & M64) < (b & M64) else 0)"],
+        "GTU": [two, "stack.append(1 if (a & M64) > (b & M64) else 0)"],
+        "CLZ": ["u = stack.pop() & M64", "stack.append(64 if u == 0 else 64 - u.bit_length())"],
+        "POPCNT": ["stack.append(bin(stack.pop() & M64).count('1'))"],
+        # -- Gleitkomma ----------------------------------------------------
+        "ITOF": ["stack.append(f2b(float(s64(stack.pop()))))"],
+        "FTOI": [fone,
+                 "if _math.isnan(x) or _math.isinf(x): raise RuntimeError('FTOI on NaN or infinity')",
+                 "stack.append(int(x))"],
+        "FADD": [ftwo, "stack.append(f2b(a + b))"],
+        "FSUB": [ftwo, "stack.append(f2b(a - b))"],
+        "FMUL": [ftwo, "stack.append(f2b(a * b))"],
+        "FDIV": [ftwo, "if b == 0.0: raise RuntimeError('FDIV by zero')",
+                 "stack.append(f2b(a / b))"],
+        "FNEG": [fone, "stack.append(f2b(-x))"],
+        "FLT": [ftwo, "stack.append(1 if a < b else 0)"],
+        "FEQ": [ftwo, "stack.append(1 if a == b else 0)"],
+        "FSQRT": [fone, "if x < 0: raise RuntimeError('FSQRT of a negative number')",
+                  "stack.append(f2b(_math.sqrt(x)))"],
+        "FFLOOR": [fone, "stack.append(f2b(float(_math.floor(x))))"],
+        "FABS": [fone, "stack.append(f2b(abs(x)))"],
+        "F32DEMOTE": [fone,
+                      "stack.append(f2b(_struct.unpack('<f', _struct.pack('<f', x))[0]))"],
+        "F32PROMOTE": [fone, "stack.append(f2b(x))"],
+        # -- Speicher ------------------------------------------------------
+        "ALLOC": ["stack.append(halloc(stack.pop()))"],
+        "FREE": ["hfree(stack.pop())"],
+        "MEMCPY": ["ln = stack.pop(); src = stack.pop(); dst = stack.pop()",
+                   "if ln < 0: raise RuntimeError('MEMCPY with a negative length')",
+                   "for i in range(ln):",
+                   "    if not (0 <= dst + i < memory_cells and 0 <= src + i < memory_cells):",
+                   "        raise RuntimeError('address outside memory')",
+                   "    mem[dst + i] = mem.get(src + i, 0)"],
+        "MEMSET": ["ln = stack.pop(); val = stack.pop(); dst = stack.pop()",
+                   "if ln < 0: raise RuntimeError('MEMSET with a negative length')",
+                   "for i in range(ln):",
+                   "    if not 0 <= dst + i < memory_cells: raise RuntimeError('address outside memory')",
+                   "    mem[dst + i] = val"],
+        "MEMCMP": ["ln = stack.pop(); bb = stack.pop(); aa = stack.pop()",
+                   "verdict = 0",
+                   "for i in range(max(0, ln)):",
+                   "    if not (0 <= aa + i < memory_cells and 0 <= bb + i < memory_cells):",
+                   "        raise RuntimeError('address outside memory')",
+                   "    x1, y1 = mem.get(aa + i, 0), mem.get(bb + i, 0)",
+                   "    if x1 != y1:",
+                   "        verdict = -1 if x1 < y1 else 1",
+                   "        break",
+                   "stack.append(verdict)"],
+        # -- Byte-Zugriff --------------------------------------------------
+        "LOADB": ["addr = stack.pop()",
+                  "if not 0 <= addr // 8 < memory_cells: raise RuntimeError('address outside memory')",
+                  "stack.append(((mem.get(addr // 8, 0) & M64) >> ((addr % 8) * 8)) & 0xFF)"],
+        "STOREB": ["addr = stack.pop(); val = stack.pop()",
+                   "if not 0 <= addr // 8 < memory_cells: raise RuntimeError('address outside memory')",
+                   "sh = (addr % 8) * 8",
+                   "w = mem.get(addr // 8, 0) & M64",
+                   "mem[addr // 8] = (w & ~(0xFF << sh)) | ((val & 0xFF) << sh)"],
+        # -- feste Breiten --------------------------------------------------
+        "WRAP32": ["stack.append(s32(stack.pop()))"],
+        "WRAP64": ["stack.append(s64(stack.pop()))"],
+        "SEXT8": ["stack.append(sext(stack.pop(), 8))"],
+        "SEXT16": ["stack.append(sext(stack.pop(), 16))"],
+        "SEXT32": ["stack.append(sext(stack.pop(), 32))"],
+        "ZEXT32": ["stack.append(stack.pop() & M32)"],
+        "SHRU32": [two, "stack.append((a & M32) >> (b & 31))"],
+        "ROL32": [two, "n = b & 31; u = a & M32",
+                  "stack.append(((u << n) | (u >> (32 - n))) & M32 if n else u)"],
+        "ROR32": [two, "n = (32 - (b & 31)) & 31; u = a & M32",
+                  "stack.append(((u << n) | (u >> (32 - n))) & M32 if n else u)"],
+        "DIVU32": [two, "a &= M32; b &= M32",
+                   "if b == 0: raise RuntimeError('DIVU32 by zero')", "stack.append(a // b)"],
+        "MODU32": [two, "a &= M32; b &= M32",
+                   "if b == 0: raise RuntimeError('MODU32 by zero')", "stack.append(a % b)"],
+        "LTU32": [two, "stack.append(1 if (a & M32) < (b & M32) else 0)"],
+        "GTU32": [two, "stack.append(1 if (a & M32) > (b & M32) else 0)"],
+        "CLZ32": ["u = stack.pop() & M32", "stack.append(32 if u == 0 else 32 - u.bit_length())"],
+        "POPCNT32": ["stack.append(bin(stack.pop() & M32).count('1'))"],
+        # -- Datenparallel: ein Programm, ein Thread; das gemeinsame Feld ist die Eingabeliste --
+        "TID": ["stack.append(0)"],
+        "INCNT": ["stack.append(len(inputs))"],
+        "INAT": ["addr = stack.pop()", "if not (0 <= addr < len(inputs)): raise RuntimeError('INAT outside the field')",
+                 "stack.append(int(inputs[addr]))"],
+    }
+    if name == "CALLI":
+        # Der einzige erweiterte Befehl, der den Programmzähler setzt.
+        return ["target = stack.pop()",
+                "if len(calls) >= max_call_depth: raise RuntimeError('call depth exceeded')",
+                f"calls.append({index + 1})", "pc = target"]
+    body = table.get(name)
+    return None if body is None else body + [nxt]
+
+
+def _python_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
+    nxt = f"pc = {index + 1}"
+    two = "b = stack.pop(); a = stack.pop()"
+    # ADR-0303 Stufe 1: alles, was eine normative Semantik hat, wird
+    # aus `semantik.py` aufgerufen statt hier nachgebaut.
+    #
+    # Vorher stand hier `stack.append(a + b)` und `stack.append(a << b)`
+    # -- unbegrenzte Python-Arithmetik. Gemessen: 29 von 46
+    # Instruktionen wichen von der VM ab, `SHL` stuerzte mit
+    # MemoryError ab (`1 << 2**64` wäre eine Zahl mit Trillionen Bits).
+    from .semantik import TABELLE as _SEM
+
+    simple = {}
+    for _name, (_stell, _fn) in _SEM.items():
+        if _stell == 2:
+            simple[_name] = [two, f"stack.append({_fn.__name__}(a, b))"]
+        else:
+            simple[_name] = [f"stack.append({_fn.__name__}(stack.pop()))"]
+
+    simple.update({
+        "DUP": ["stack.append(stack[-1])"], "POP": ["stack.pop()"],
+        "SWAP": [two, "stack.extend((b, a))"], "OVER": ["stack.append(stack[-2])"],
+        "ROT": ["a, b, c = stack[-3], stack[-2], stack[-1]", "stack[-3:] = [b, c, a]"],
+        "NOP": [],
+        "OUT": ["out.append(stack.pop())"],
+        "IN": ["if ip >= len(inputs): raise RuntimeError('IN: no more input values')",
+               "stack.append(int(inputs[ip])); ip += 1"],
+        "LOADI": ["addr = stack.pop()", "if not (0 <= addr < memory_cells): raise RuntimeError('address outside memory')",
+                  "stack.append(mem.get(addr, 0))"],
+        "STOREI": ["addr = stack.pop()", "if not (0 <= addr < memory_cells): raise RuntimeError('address outside memory')",
+                   "mem[addr] = stack.pop()"],
+        "RET": ["if not calls: raise RuntimeError('RET without CALL')", "pc = calls.pop()"],
+        "HALT": ["break"],
+    })
+    if name in simple:
+        body = list(simple[name])
+        if name not in ("RET", "HALT"):
+            body.append(nxt)
+        return body
+    if name == "PUSHI":
+        return [f"stack.append({operands[0]})", nxt]
+    if name == "LOAD":
+        return [f"stack.append(mem.get({operands[0]}, 0))", nxt]
+    if name == "STORE":
+        return [f"mem[{operands[0]}] = stack.pop()", nxt]
+    if name == "JMP":
+        return [f"pc = {operands[0]}"]
+    if name == "JZ":
+        return [f"pc = {operands[0]} if stack.pop() == 0 else {index + 1}"]
+    if name == "JNZ":
+        return [f"pc = {operands[0]} if stack.pop() != 0 else {index + 1}"]
+    extended = _python_extended(name, index)
+    if extended is not None:
+        return extended
+    if name == "CALL":
+        return ["if len(calls) >= max_call_depth: raise RuntimeError('call depth exceeded')",
+                f"calls.append({index + 1}); pc = {operands[0]}"]
+    if name in REGISTERBEFEHLE:
+        platz = operands[0]
+        frei = f"if {platz} not in regw: raise RuntimeError('{name} on unallocated slot {platz}')"
+        if name == "RALLOC":
+            return [f"if {platz} in regw: raise RuntimeError('slot {platz} is already allocated -- RFREE it first')",
+                    f"regw[{platz}] = {REGISTERBITS[operands[1]]}; regv[{platz}] = 0", nxt]
+        if name == "RFREE":
+            return [frei, f"del regw[{platz}]; del regv[{platz}]", nxt]
+        bits = REGISTERBITS[operands[1]]
+        maske = (1 << bits) - 1
+        sicht = f"if {bits} > regw[{platz}]: raise RuntimeError('register pool: view width exceeds allocated register width')"
+        if name == "RLOAD":
+            return [frei, sicht, f"stack.append(regv[{platz}] & {maske})", nxt]
+        return [frei, "a = stack.pop()", sicht,
+                f"if not (0 <= a <= {maske}): raise RuntimeError('register pool: value does not fit in the view')",
+                f"regv[{platz}] = (regv[{platz}] & ~{maske} & ((1 << regw[{platz}]) - 1)) | a", nxt]
+    raise KaizenDecodeError(f"python target: unsupported instruction {name!r}")  # pragma: no cover
+
+
+def run_python_target(bitcode: bytes, *, inputs: list[int] | tuple[int, ...] = ()) -> dict[str, Any]:
+    """Python-Target erzeugen, laden und ausführen (für Tests/Vergleich)."""
+    source = compile_bitcode_to_python(bitcode)
+    namespace: dict[str, Any] = {}
+    exec(compile(source, "<kaizen-python-target>", "exec"), namespace)  # noqa: S102 -- eigener erzeugter Code
+    return namespace["kaizen_program"](inputs)
+
+
+TARGETS: dict[str, Callable[..., Any]] = {
+    "vm": run_bitcode,
+    "python": compile_bitcode_to_python,
+}
+
+
+def _register_extra_targets() -> None:
+    """ADR-0263: die Ziele aus `targets.py` dazu. Spaet importiert, weil
+    jenes Modul `unpack_bitcode` von hier braucht -- ein Import oben wäre
+    ein Zirkel."""
+    from .targets import EXTRA_TARGETS
+
+    TARGETS.update(EXTRA_TARGETS)
+
+
+_register_extra_targets()
+
+
+def compile_bitcode_to(target: str, bitcode: bytes, **kwargs: Any) -> Any:  # noqa: D401
+    """Zielstruktur aus Bitcode: "vm" führt aus, "python" liefert Quelltext.
+    Weitere Targets (VCA, nativ, JS) kommen als eigene Einträge hier hinzu."""
+    if target not in TARGETS:
+        raise KaizenDecodeError(f"unknown target {target!r}; known: {sorted(TARGETS)}")
+    bitcode = as_isa(bitcode)
+    return TARGETS[target](bitcode, **kwargs)
+
+
+__all__ = ["BITCODE_ISA_VERSION", "BITCODE_MAGIC", "TARGETS", "as_isa", "bitcode_info", "compile_bitcode_to",
+           "compile_bitcode_to_python", "disassemble_bitcode", "pack_bitcode", "reassemble", "run_bitcode",
+           "run_python_target", "unpack_bitcode"]

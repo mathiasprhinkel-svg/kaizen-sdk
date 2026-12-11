@@ -1,0 +1,12 @@
+KAIZEN SDK
+Copyright 2026 Mathias P.R. Hinkel, Marc-Dennis Haberland
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+KAIZEN ist eine Programmiersprache für Maschinen; Sprache und Referenzimplementierung
+stammen von Mathias P.R. Hinkel und Marc-Dennis Haberland. Das Paket enthält keine
+Dateien fremder Herkunft.
+
+KAIZEN is a programming language for machines; language and reference implementation
+by Mathias P.R. Hinkel and Marc-Dennis Haberland. The package contains no third-party
+files.

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kaizen-sdk"
+version = "0.4.0"
+description = "KAIZEN: Maschinensprache als Bitcode fuer KI-Systeme -- VM, Pruefer, Zieluebersetzer, Werkzeugdienst"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "HERKUNFT.md"]
+authors = [{name = "Mathias P.R. Hinkel"}, {name = "Marc-Dennis Haberland"}]
+keywords = ["bitcode", "virtual machine", "agents", "mcp", "code generation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Compilers",
+    "Topic :: Software Development :: Interpreters",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://threadcore.de/kaizen/"
+Documentation = "https://threadcore.de/kaizen/api.html"
+Changelog = "https://threadcore.de/kaizen/changelog.html"
+
+[project.optional-dependencies]
+verifier = ["z3-solver>=4.12"]
+
+[project.scripts]
+kaizen = "kaizen.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+kaizen = ["webinterface/*.html", "webinterface/*.css", "webinterface/*.js", "webinterface/*.svg", "nativ/*.dll", "nativ/*.so"]

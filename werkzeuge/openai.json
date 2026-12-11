@@ -1,0 +1,167 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "kiz_kompilieren",
+      "description": "Baut aus einer KAIZEN-Instruktionsfolge den KIZ-Bitcode. Der Bitcode ist das Programm; alle weiteren Werkzeuge nehmen 'bitcode_hex'. Instruktionen: NAME oder NAME:operand (siehe isa_beschreiben); im Feld 'text' setzt 'name:' eine Sprungmarke und '@name' benutzt sie.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instruktionen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "eine Instruktion je Eintrag, z. B. [\"IN\", \"IN\", \"ADD\", \"OUT\", \"HALT\"]"
+          },
+          "text": {
+            "type": "string",
+            "description": "dasselbe als Text: Instruktionen durch Leerraum getrennt, ';' oder '#' beginnt einen Kommentar"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "kiz_pruefen",
+      "description": "Prüft einen Bitcode ohne ihn auszuführen: Container und Prüfsumme, Befehle, Sprungziele, Stapeltiefe, Erreichbarkeit; mit z3=true zusätzlich Division durch null bis zur Entroll-Schranke. 'gueltig' heißt: kein Befund widerspricht.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bitcode_hex"
+        ],
+        "properties": {
+          "bitcode_hex": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{2})+$",
+            "description": "das Programm: KIZ-Container als Hex-Zeichenkette (Ausgabe von kiz_kompilieren)"
+          },
+          "z3": {
+            "type": "boolean",
+            "description": "Z3 benutzen, wenn installiert (Vorgabe nein)"
+          },
+          "entrollen": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "kiz_ausfuehren",
+      "description": "Führt einen Bitcode auf der KAIZEN-VM aus, einmal je Testfall. Ein Testfall hat 'eingaben' (Werte für IN) und 'erwartet' (die Ausgabeliste von OUT). 'alle_bestanden' ist die Freigabe für den Zielschritt. Grenzen: 'max_schritte' und optional 'frist_s' (Wandzeit, eigener Prozess).",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bitcode_hex"
+        ],
+        "properties": {
+          "bitcode_hex": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{2})+$",
+            "description": "das Programm: KIZ-Container als Hex-Zeichenkette (Ausgabe von kiz_kompilieren)"
+          },
+          "testfaelle": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "eingaben": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "maxItems": 100000
+                },
+                "erwartet": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  },
+                  "maxItems": 100000
+                }
+              }
+            }
+          },
+          "eingaben": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100000
+          },
+          "max_schritte": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50000000
+          },
+          "frist_s": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 60.0
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "kiz_ziel",
+      "description": "Der Zielschritt: übersetzt einen Bitcode in Quelltext des Ziels (python, c, javascript, arduino, cuda und weitere). Erst hier entsteht lesbarer Text. Ohne 'ziel' kommt die Zielliste mit Sprache, Zahlentyp und Abweichung von der VM; mit 'bitcode_hex' dazu, ob das Programm je Ziel darstellbar ist.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bitcode_hex": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{2})+$",
+            "description": "das Programm: KIZ-Container als Hex-Zeichenkette (Ausgabe von kiz_kompilieren)"
+          },
+          "ziel": {
+            "type": "string",
+            "description": "Zielname aus der Zielliste"
+          },
+          "optionen": {
+            "type": "object",
+            "description": "benannte Schalter des Übersetzers, z. B. {\"function_name\": \"summe\"}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "isa_beschreiben",
+      "description": "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel. Vor dem ersten kiz_kompilieren einmal lesen.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "type": "string",
+            "enum": [
+              "kompakt",
+              "json",
+              "zielmatrix"
+            ]
+          }
+        }
+      }
+    }
+  }
+]

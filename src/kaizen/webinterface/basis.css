@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* C701 (ADR-0830, analog Produktion/ADR-0826): Grundgestalt der Weboberfläche des KAIZEN-Moduls -- dieselben Farbwerte wie das
+   Studio (ADR-0278, „farben etc behalten wir“), aber eine eigene, vom Studio unabhängige Datei (wortgetreu aus
+   module/produktion/referenz/zenith/produktion/webinterface/basis.css übernommen, Teile-/Stationen-Regeln entfernt, die
+   KAIZEN nicht braucht). Die Regeln der Werkstatt-Box stehen in kaizen.css. */
+:root {
+  --bg: #04060e;
+  --panel: #0a0e1a;
+  --panel-2: #04060e;
+  --ink: #e8f0ff;
+  --muted: #7c8fab;
+  --hair: #1d2c44;
+  --accent: #3fd4ff;
+  --accent-2: #a86eff;
+  --good: #50e6a0;
+  --warn: #ffa546;
+  --bad: #ff5f6e;
+  --owner-led: #4aa3ff;
+  --vca: #ff4fb8;
+  --field: #080e1a;
+  --panel-edge: color-mix(in srgb, var(--accent) 34%, var(--hair));
+  --state: var(--accent);
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 8px;
+  background: radial-gradient(900px 500px at 50% -10%, #0f1c30 0%, transparent 70%), var(--bg);
+  color: var(--ink); font-size: 13px; min-width: 360px;
+}
+a { color: var(--accent); }
+dl dd, .gov-msg, .panel h2 .note { min-width: 0; overflow-wrap: anywhere; }
+button {
+  font: inherit; font-size: 11px; padding: 4px 12px; cursor: pointer; color: var(--ink); background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--hair)); border-radius: 0;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 11%, transparent), 0 2px 4px rgba(0, 0, 0, 0.42);
+}
+button:hover:not(:disabled) { box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent); border-color: var(--accent); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+button:active:not(:disabled) { transform: scale(0.96); }
+button:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+input[type="text"], input[type="number"], input[type="password"], textarea, select {
+  font: inherit; font-size: 12px; color: var(--ink); background: var(--field); border: 1px solid var(--hair); border-radius: 0;
+  padding: 3px 6px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.42), inset 0 -1px 0 color-mix(in srgb, var(--accent) 9%, transparent);
+}
+input:focus, textarea:focus, select:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 60%, var(--hair)); }
+
+/* Kopfleiste: Marke, Kernstand, Owner-Token, Rückweg ins Studio */
+.pw-kopf { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 6px 2px 4px; border-bottom: 1px solid var(--hair); flex: 0 0 auto; }
+.pw-marke { display: block; }
+.pw-titel { font-weight: 700; letter-spacing: 0.18em; font-size: 12px; color: var(--accent); }
+.pw-kern { font-size: 11px; color: var(--muted); }
+.pw-raum { flex: 1 1 auto; }
+.pw-token { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.pw-token input { width: 13em; }
+.pw-studio-link { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; padding: 4px 10px; border: 1px solid var(--hair); }
+.pw-studio-link:hover { border-color: var(--accent); }
+
+/* Boxen (Panel-Gestalt des Studios: abgekantete Ecken, HUD-Klammern, Titelband) */
+.panel {
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--panel-edge) calc(50% - 0.5px),
+                    var(--panel-edge) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / 12px 12px no-repeat,
+    linear-gradient(to top left, transparent calc(50% - 0.5px), var(--panel-edge) calc(50% - 0.5px),
+                    var(--panel-edge) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 100% 100% / 12px 12px no-repeat,
+    linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid var(--panel-edge); position: relative; overflow: hidden;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 15%, transparent), inset 0 0 26px color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.panel::before { content: ""; position: absolute; top: 0; left: 0; width: 22px; height: 22px; pointer-events: none;
+  border-top: 2px solid var(--state); border-left: 2px solid var(--state); opacity: 0.85; }
+.panel::after { content: ""; position: absolute; bottom: 0; right: 0; width: 22px; height: 22px; pointer-events: none;
+  border-bottom: 2px solid var(--state); border-right: 2px solid var(--state); opacity: 0.85; }
+.panel h2 {
+  margin: 0 0 6px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: color-mix(in srgb, var(--ink) 80%, var(--muted));
+  display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; border: 1px solid color-mix(in srgb, var(--state) 55%, var(--hair));
+  padding: 5px 10px; width: fit-content; max-width: 100%; background: color-mix(in srgb, var(--field) 72%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 13%, transparent), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.panel h2 .note { font-size: 9px; letter-spacing: 0.06em; text-transform: none; color: var(--muted); opacity: 0.8; }
+.panel h2 button { font-size: 10px; letter-spacing: 0.06em; text-transform: none; padding: 2px 10px; }
+.panel.altbestand { --state: var(--warn); }
+.hi { font-style: normal; margin-right: 6px; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent)); }
+.note { color: var(--muted); }
+.cap-desc { margin: 0 0 8px; font-size: 11.5px; line-height: 1.5; color: var(--ink); white-space: pre-line; }
+.stand-zeile { margin: 0 0 4px; font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); overflow-wrap: anywhere; flex: 0 0 auto; }
+.stand-zeile.alt { color: var(--warn); }
+.stand-zeile.stand-ohne-quelle { color: var(--muted); font-style: italic; }
+.gov-msg { margin: 0; min-height: 14px; color: var(--muted); font-size: 11px; }
+.gov-msg.good { color: var(--good); }
+.gov-msg.warn { color: var(--warn); }
+.gov-msg.bad { color: var(--bad); }
+.warn { color: var(--warn); }
+.vca-matrix { width: 100%; border-collapse: collapse; font-size: 11px; }
+.vca-matrix th, .vca-matrix td { text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--hair); }
+.vca-matrix th { color: var(--muted); font-weight: normal; }
+details summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+
+/* LEDs: Text-LED, Punkt-LED, Box-LED, blaue Owner-LED (C293/C394: höchstens eine je Box, im Titel) */
+.led-dot { display: inline-flex; align-items: center; gap: 1ch; margin-right: 1ch; }
+.led-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.led-dot.led-owner { width: 11px; height: 11px; margin: 0 0 0 2px; vertical-align: middle; flex: 0 0 auto; align-self: center; cursor: help; }
+.led-dot.led-owner::before { width: 9px; height: 9px; background: transparent; border: 1px solid color-mix(in srgb, var(--owner-led) 60%, transparent); }
+body[data-owner-zustand="an"] .led-dot.led-owner::before { background: var(--owner-led); border-color: var(--owner-led); box-shadow: 0 0 7px var(--owner-led); }
+body[data-owner-zustand="ungueltig"] .led-dot.led-owner::before { background: var(--owner-led); border-color: var(--owner-led);
+  animation: owner-led-blinken 0.8s ease-in-out infinite alternate; }
+@keyframes owner-led-blinken { from { opacity: 1; } to { opacity: 0.2; } }
+.reiter-led { position: relative; display: inline-block; width: 8px; height: 8px; margin-right: 8px; flex: none; vertical-align: middle;
+  border-radius: 50%; border: 1px solid color-mix(in srgb, var(--muted) 60%, transparent); background: transparent; }
+.reiter-led[data-zustand="ok"], .reiter-led[data-zustand="an"] { background: var(--good); border-color: var(--good); box-shadow: 0 0 6px var(--good); }
+@media (prefers-reduced-motion: reduce) { .reiter-led, body[data-owner-zustand="ungueltig"] .led-dot.led-owner::before { animation: none !important; } }
+
+/* Popups (ADR-0249-Muster) */
+.kz-modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(4, 8, 12, 0.6); padding: 16px; }
+.kz-modal[hidden] { display: none; }
+.kz-modal-box { width: min(420px, 100%); background: var(--panel); border: 1px solid var(--accent); padding: 16px; display: grid; gap: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.kz-modal-box h3 { margin: 0; font-size: 13px; letter-spacing: 0.08em; color: var(--accent); }
+.kz-modal-field { display: grid; gap: 4px; font-size: 10.5px; color: var(--muted); letter-spacing: 0.08em; }
+.kz-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.kz-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kz-modal-head h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kz-modal.zx-fade { opacity: 0; transition: opacity 0.18s ease; }
+.kz-modal.zx-fade.show { opacity: 1; }
+.kz-modal.zx-fade .kz-modal-box { transform: translateY(6px); transition: transform 0.18s ease; }
+.kz-modal.zx-fade.show .kz-modal-box { transform: none; }
+.zx-close { font-size: 12px; width: 24px; height: 24px; padding: 0; background: transparent; border: 1px solid var(--hair); color: var(--muted); box-shadow: none; }
+.zx-close:hover { border-color: var(--accent); color: var(--ink); }
+.zx-danger { border-color: var(--bad); color: var(--bad); }
+
+/* Seitengerüst: ein Einseiter ohne Seitenscroll -- nur die inneren Bereiche scrollen (C299, C616) */
+.kaizen-seite { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.kaizen-seite .panel { margin: 0; padding: 8px 10px; min-height: min-content; display: flex; flex-direction: column; }
+.kaizen-seite .panel > h2 { margin-bottom: 6px; }
