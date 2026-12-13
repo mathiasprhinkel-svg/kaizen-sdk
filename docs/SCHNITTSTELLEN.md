@@ -3,13 +3,13 @@
 Art: Anleitung (aktuell). Stand 25.11.2026; gilt für die Modulversion 0.3.0 (`modul.kiz`). Neu in 0.3.0: der Vertrag `kaizen.ide/1`
 (HTTP der KAIZEN-IDE); alle übrigen Schnittstellen sind unverändert.
 
-KAIZEN ist so geschnitten, dass ein KI-System es als interne Maschinensprache benutzen kann, ohne ZENITH: Bitcode
+KAIZEN ist so geschnitten, dass ein KI-System es als interne Maschinensprache benutzen kann, ohne weitere Abhängigkeit: Bitcode
 erzeugen, prüfen, auf der VM gegen Testfälle ausführen, erst am Ende ein Ziel erzeugen. Dafür gibt es vier Zugänge
 auf dieselben fünf Funktionen und eine Schnittstelle zum Wirt.
 
 | Zugang | Wo | Für wen |
 |---|---|---|
-| Bibliothek | `kaizen.ki` (im Kern `zenith.kaizen.ki`) | eingebettet in Python |
+| Bibliothek | `kaizen.ki` | eingebettet in Python |
 | Kommandozeile | `kaizen ai <werkzeug>`, `kaizen isa --compact` | Skripte, andere Sprachen |
 | Werkzeugschnittstelle | `kaizen tools`, `kaizen serve` | Agenten und Modelle (auch als MCP-Server) |
 | IDE | `kaizen ide`, HTTP auf 127.0.0.1 | Menschen, und Programme auf demselben Rechner |
@@ -34,7 +34,7 @@ Frist endet), 256 Testfälle. Fehlerarten: `ANFRAGE`, `BITCODE_UNGUELTIG`, `BEFE
 `ZEITGRENZE`, `ZIEL_UNBEKANNT`, `ZIEL_NICHT_DARSTELLBAR`, `WERKZEUG_UNBEKANNT`, `INTERN`.
 
 Der Vertrag ist versioniert: Felder kommen dazu, vorhandene ändern ihre Bedeutung nicht; ein Bruch bekommt eine neue
-Nummer. Der Programmierjob des Kerns (`programmierjob.job`, Schema `zenith.kaizen.programmierjob/1`) bleibt daneben der
+Nummer. Der Programmierjob (`programmierjob.job`) bleibt daneben der
 Weg mit Rundreise, Ablage und Beleg; siehe [PROGRAMMIERJOB.md](PROGRAMMIERJOB.md).
 
 ## Werkzeugschnittstelle für Agenten
@@ -57,7 +57,7 @@ JSON-RPC-Fehler (`-32700` kein JSON, `-32600` keine Anfrage, `-32601` Methode, `
 
 ## Kommandozeile
 
-`kaizen` (im Kern `python -m zenith.kaizen`); Referenz aus dem Argumentparser erzeugt: [sdk/CLI.md](sdk/CLI.md).
+`kaizen`; Referenz aus dem Argumentparser erzeugt: [sdk/CLI.md](sdk/CLI.md).
 Maschinenlesbar sind `kaizen ai <werkzeug> [--json '{…}']` (Anfrage als Schalter oder von stdin, Antwort als eine Zeile
 JSON, Exit 0 bei `ok`, sonst 1), `kaizen tools`, `kaizen serve`, `kaizen isa` und die bisherigen Befehle
 (`run --json`, `verify`, `info`, `tool`).
@@ -71,20 +71,20 @@ Befehlsnamen `ki`, `werkzeuge`, `dienst` und der Schalter `--kompakt` gelten wei
 Quelle: `host.py`. Alles, was KAIZEN von seiner Umgebung braucht, steht an einer Stelle. Der Sprachkern (ISA, Container,
 VM, Prüfer, Zielübersetzer, `ki`) braucht keinen Wirt.
 
-| Methode des Wirts | Standardwirt (ohne ZENITH) | ZENITH (`zenith.kaizen_anbindung.ZenithHost`) |
+| Methode des Wirts | Standardwirt | Wirt eines Wirtsprogramms (Beispiel) |
 |---|---|---|
-| `version()` | `kaizen-<Modulversion>` | Kernversion |
-| `jetzt()` | Systemzeit mit Zeitzone | Heimatzeit des Kerns |
-| `prozess_zusatz()` | kein Konsolenfenster unter Windows | `zenith.util.ohne_fenster` |
-| `speicherwurzel(root)` | `<root>/.kaizen/storage` | Speicherwurzel des Kerns |
-| `datensatz_lesen`, `datensatz_schreiben`, `datensatz_vorhanden` | JSON im KIZ-Textteil (zlib), atomar | `zenith.core.json_ablage` (dieselbe Form) |
-| `fehlercode(fehler, phase, ordner)` | `KAIZEN-<Fehlerart>` | Fehlercodes und Fehlerprotokoll des Kerns |
-| `owner_pruefen`, `faehigkeit_freigeben` | `HostFehlt` | Owner-Token und Fähigkeitsledger |
-| `messdekorator()` | `None` (keine Laufzeitmessung) | Messzeiten des Kerns |
+| `version()` | `kaizen-<Modulversion>` | Version des Wirtsprogramms |
+| `jetzt()` | Systemzeit mit Zeitzone | Zeit in der Zeitzone des Wirtsprogramms |
+| `prozess_zusatz()` | kein Konsolenfenster unter Windows | eigene Prozessschalter |
+| `speicherwurzel(root)` | `<root>/.kaizen/storage` | Speicherwurzel des Wirtsprogramms |
+| `datensatz_lesen`, `datensatz_schreiben`, `datensatz_vorhanden` | JSON im KIZ-Textteil (zlib), atomar | eigene Ablage in derselben Form |
+| `fehlercode(fehler, phase, ordner)` | `KAIZEN-<Fehlerart>` | Fehlercodes und Fehlerprotokoll des Wirtsprogramms |
+| `owner_pruefen`, `faehigkeit_freigeben` | `HostFehlt` | Freigabe und Fähigkeitsregister des Wirtsprogramms |
+| `messdekorator()` | `None` (keine Laufzeitmessung) | Laufzeitmessung des Wirtsprogramms |
 | `dienst(name)` | `None` | `knoten_kiz`, `pruefbild`, `code_aufgaben`, `quellpfade` |
 
 Ohne Registrierung gilt der Standardwirt. Bietet das Paket, in dem KAIZEN liegt, eine Fabrik
-`kaizen_wirt` an (so der ZENITH-Kern), wird deren Wirt beim Import registriert; ein anderes System leitet von
+`kaizen_wirt` an, wird deren Wirt beim Import registriert; ein anderes System leitet von
 `StandardHost` ab und ruft `host.registrieren`. KAIZEN importiert nichts außerhalb der eigenen Quelle und der
 Standardbibliothek; Bit-I/O und Formatfehler sind die eigene Fassung `_bitstrom.py`.
 
@@ -115,6 +115,64 @@ die Argumentliste des Skripts (`TID` 0). Die Modulversion (`modul.kiz`, `kaizen.
 Die v5-VM rechnet `SHL` und `SHR` seit demselben Tag für jede Schiebeweite wie `semantik.py` und die v6-VM (unter 0 oder
 ab 64: 0 bzw. 0/-1); vorher meldete sie unter 0 und über 4096 einen Laufzeitfehler.
 
+## Befehl HOSTCALL: Fremdfunktionen des Wirts
+
+Owner-Freigabe 13.12.2026 12:08 MEZ, wörtlich „3 hostcall freigeben“ (zum Entwurf
+ADR-1265; Entwurf archiviert in `docs/archive/ENTWUERFE-VOR-0.12.92.uds7`). Ein Befehl in der Escape-Gruppe `0x80` (15 Bit, ohne Operand).
+Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
+
+| Befehl | Nummer | Stapel | Bedeutung |
+|---|---|---|---|
+| `HOSTCALL` | `0x80` | `a1 … an kennung` → `r1 … rm` | ruft die Fremdfunktion mit dieser Kennung aus dem Katalog `kaizen.fremd/1` |
+
+- **Kennung:** eine Konstante. Der Befehl unmittelbar davor ist ein `PUSHI`. Kein Sprung führt direkt auf den
+  `HOSTCALL`, und im Programm steht kein `CALLI`. Sonst weist der Verifier das Programm vor dem Lauf ab (Prüfart
+  `hostcall`). Dasselbe tut er bei einer Kennung, die nicht im Katalog steht. Die Zielerzeuger lehnen solche Programme
+  mit derselben Begründung ab.
+- **Katalog** `kaizen.fremd/1`: ein KIZ-Datensatz (`fremd.kiz`, aus `fremd.katalog_bauen()`). Je Eintrag:
+  - Kennung und Name,
+  - Signatur und Stapelwirkung,
+  - Fähigkeit (nur `rein`),
+  - Determinismus je Ziel mit Toleranz in ULP,
+  - Fehlerfälle und Umsetzung je Ziel,
+  - Prüffälle, die Python rechnet.
+
+  Eine Kennung wird nie neu vergeben. Fassung 1 hat diese Einträge:
+
+  | Kennung | Name |
+  |---|---|
+  | 1 | `math.sin` |
+  | 2 | `math.cos` |
+  | 3 | `math.tan` |
+  | 4 | `math.log` |
+  | 5 | `math.exp` |
+  | 6 | `math.atan2` |
+  | 7 | `math.pow` |
+
+  Alle haben die Signatur f64 → f64 bzw. (f64, f64) → f64. Gleitkomma liegt als IEEE-754-Bitmuster in der Zelle.
+  `sqrt`, `floor`, `ceil` und `fabs` bleiben bei den F-Befehlen.
+- **Fehler:** In jedem Ziel gilt dieselbe Regel wie bei Pythons `math`. Ein Laufzeitfehler entsteht bei NaN aus
+  Argumenten, die nicht NaN sind, und bei unendlich aus lauter endlichen Argumenten. Beispiele: `log(0)`, `sin(inf)`,
+  `exp(710)`, `pow(0, -1)`.
+- **Ziele:**
+  - VM (Python): `math`, der Maßstab.
+  - Python-Ziel: bitgleich.
+  - C99, Arduino und CUDA: `<math.h>` bzw. Gerätefunktionen.
+  - JavaScript: `Math`, für `pow` mit den C99-Sonderfällen.
+  - Native VM (`kaizen_vm.cpp`): `std::sin` usw.
+  - bash, powershell und bat: nicht verfügbar. Der Übersetzer lehnt mit Begründung ab.
+- **Determinismus:** gemessen am 13.12.2026 auf Windows x86-64, 700 Zufallseingaben je Funktion, ULP-Abstand zur VM:
+
+  | Ziel | höchstens |
+  |---|---|
+  | gcc (mingw-w64 UCRT) | 0 ULP |
+  | zig cc | 1 ULP |
+  | node (V8) | 1 ULP |
+
+  Toleranz im Katalog: C, JavaScript und native VM je 1 ULP. CUDA folgt den Schranken des CUDA-Handbuchs (nicht gemessen,
+  keine Karte). Linux ist UNVERIFIED.
+- **Übersetzer** (`struktur`, Modus `gleitkomma`): `math.sin(x)` usw. werden zu `x`, `PUSHI kennung`, `HOSTCALL`.
+
 ## Formate
 
 - KIZ: Container mit Magic `0x4B`, Teil (`0x49` ISA, `0x54` Text, `0x57` Wasserzeichen), Version, CRC32 und optionalem
@@ -124,15 +182,10 @@ ab 64: 0 bzw. 0/-1); vorher meldete sie unter 0 und über 4096 einen Laufzeitfeh
 
 ## Native C-API
 
-`zenith_kiz_pruefen` und `zenith_kiz_lesen` aus `zenith/udisco/kiz_c_api.h`. Der Leser verarbeitet den Container,
+`udisco_kiz_pruefen` und `udisco_kiz_lesen` aus `udisco/kiz_c_api.h` (seit UDiSCo 1.43.0, C1187). Der Leser verarbeitet den Container,
 nicht die VM-Instruktionen; eine native VM gibt es nicht (Plan: [STATUS-UND-RELEASES.md](STATUS-UND-RELEASES.md)).
 
 <!-- web:ende -->
-## Kernanbindung in ZENITH
-
-Unverändert: Werkzeug `kaizen.programmierjob`, `POST /v1/kaizen/job`, `GET /v1/kaizen/ziele`, `zenith kaizen job|ziele`,
-Chat `/kiz-job`. ZENITH-API, Agent73, Studio und Mesh bleiben Host-Integrationen; ihre Verfügbarkeit setzt den jeweiligen
-ZENITH-Dienst voraus.
 
 Die erzeugte [API-Referenz](sdk/API.md) führt die öffentlichen Python-Exports auf. Lauffähige Beispiele liegen unter
 `sdk/beispiele/` und laufen als Test (`tests/test_kaizen_ki_vertrag.py`).
@@ -152,5 +205,5 @@ Die erzeugte [API-Referenz](sdk/API.md) führt die öffentlichen Python-Exports 
 | GET | `/v1/kaizen/ziele`, `/zielformat`, `/zielmatrix`, `/isa` | Ziele eines Programms, Beispiel im Zielformat, Matrix, Befehlssatz |
 | GET | `/v1/kaizen/beispiele`, `/seite`, `/ablage`, `/datei`, `/jobdatei`, `/lauf` | Beispiele, erzeugte Seite (Sandbox), gespeicherte Programme, Dateien, Stand eines EXE-Baus |
 | POST | `/v1/kaizen/exe-abbrechen`, `/v1/kaizen/beenden` | EXE-Bau abbrechen, Programm beenden |
-| GET | `/v1/kaizen/hilfe`, `/v1/kaizen/zenith-bibliothek`, `/v1/kiz/werkzeuge` | Hilfe aus den Quellen, Bibliothek (oder Grund), eigene Werkzeuge |
+| GET | `/v1/kaizen/hilfe`, `/v1/kiz/werkzeuge`, Bibliothek des Wirts | Hilfe aus den Quellen, eigene Werkzeuge, Bibliothek (oder Grund; im eigenständigen Paket `/v1/kaizen/wirt-bibliothek` mit Zustand `NICHT_ENTHALTEN`) |
 | GET, POST | `/v1/text/hervorhebung` | Sprachen; Zerlegung eines Textes für die Anzeige |

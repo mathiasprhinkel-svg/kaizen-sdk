@@ -8,11 +8,11 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 
 | Ziel | Sprache | Zahlen | benannte Abweichung von der VM | darstellbar |
 |---|---|---|---|---|
-| `python` | Python 3 | int (unbegrenzt) | keine | 98 von 98 |
-| `c` | C99 | int64_t | Überlauf ab \|x\| >= 2^63 | 98 von 98 |
-| `javascript` | ECMAScript (ES2020+) | BigInt | keine | 98 von 98 |
-| `arduino` | Arduino C++ | int64_t | Überlauf ab \|x\| >= 2^63; `IN` liest von Serial und blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: 4096 Zellen (mit Heap 32768), 256 Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096 | 98 von 98 |
-| `cuda` | CUDA C++ | int64_t | Überlauf ab \|x\| >= 2^63; ein Programm je Thread mit festem Zustand (64 Stapelwerte, 256 Zellen, 16 Ausgaben, 100000 Schritte); kein Heap, keine Register | 92 von 98; fehlt: RALLOC, RFREE, RLOAD, RSTORE, ALLOC, FREE |
+| `python` | Python 3 | int (unbegrenzt) | keine | 99 von 99 |
+| `c` | C99 | int64_t | Überlauf ab \|x\| >= 2^63; HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 99 von 99 |
+| `javascript` | ECMAScript (ES2020+) | BigInt | HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 99 von 99 |
+| `arduino` | Arduino C++ | int64_t | Überlauf ab \|x\| >= 2^63; `IN` liest von Serial und blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: 4096 Zellen (mit Heap 32768), 256 Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096; HOSTCALL: libm des Boards, ohne Toleranzzusage (AVR: double hat 32 Bit) | 99 von 99 |
+| `cuda` | CUDA C++ | int64_t | Überlauf ab \|x\| >= 2^63; ein Programm je Thread mit festem Zustand (64 Stapelwerte, 256 Zellen, 16 Ausgaben, 100000 Schritte); kein Heap, keine Register; HOSTCALL: Gerätefunktionen mit der Fehlerschranke des CUDA-Handbuchs (nicht gemessen) | 93 von 99; fehlt: RALLOC, RFREE, RLOAD, RSTORE, ALLOC, FREE |
 
 | Befehl | python | c | javascript | arduino | cuda |
 |---|---|---|---|---|---|
@@ -114,4 +114,5 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 | `TID` | ja | ja | ja | ja | ja |
 | `INAT` | ja | ja | ja | ja | ja |
 | `INCNT` | ja | ja | ja | ja | ja |
-| **darstellbar** | 98 von 98 | 98 von 98 | 98 von 98 | 98 von 98 | 92 von 98 |
+| `HOSTCALL` | ja | ja | ja | ja | ja |
+| **darstellbar** | 99 von 99 | 99 von 99 | 99 von 99 | 99 von 99 | 93 von 99 |

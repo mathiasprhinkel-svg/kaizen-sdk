@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Der ganze Weg in der Bibliothek: Bitcode erzeugen, prüfen, gegen Testfälle ausführen, erst dann das Ziel.
 
-Aufruf: `python 01_bitcode_weg.py` (KAIZEN installiert oder der Paketordner im PYTHONPATH). Braucht kein ZENITH.
+Aufruf: `python 01_bitcode_weg.py` (KAIZEN installiert oder der Paketordner im PYTHONPATH). Braucht nur die Standardbibliothek.
 """
 from kaizen import ki
 

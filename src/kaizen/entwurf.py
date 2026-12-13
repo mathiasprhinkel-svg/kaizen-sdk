@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""C750 Stufe 1 des eigenen Entwurfswegs (29.10.2026): ZENITH entwirft
+"""C750 Stufe 1 des eigenen Entwurfswegs (29.10.2026): der Entwurfsweg entwirft
 KIZ-Werkzeuge selbst -- ohne Fremdmodell, ohne Quelltextsprache (ADR-0284: direkt in Instruktionen).
 
 Drei Teile:
@@ -27,7 +27,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-AUTOR = "zenith-entwurf"
+from ._basis import schema_gleich
+
+AUTOR = "kaizen-entwurf"
 WEG = "schablone"
 
 
@@ -238,7 +240,7 @@ def bausteine_ablegen(root: Any) -> dict[str, Any]:
     bericht = bausteine_pruefen()
     pfad = W.ablage(root) / "bausteine.kiz"
     pfad.parent.mkdir(parents=True, exist_ok=True)
-    json_ablage.schreiben(pfad, {"schema": "zenith.kiz-bausteine/1", "kernstand": _hoststand(),
+    json_ablage.schreiben(pfad, {"schema": "kaizen.kiz-bausteine/1", "kernstand": _hoststand(),
                                  "zeit": ortszeit().isoformat(timespec="seconds"), "bausteine": bericht})
     return {"pfad": str(pfad), "geprueft": sum(b["geprueft"] for b in bericht), "gesamt": len(bericht)}
 
@@ -303,7 +305,7 @@ def _faltung_code(p: dict[str, Any]) -> list[str]:
 
 
 # --- Tabellenumrechnung: Eingabe [von, nach, wert >= 0] -------------------------------------------------------------
-#: ZENITHs eigene Einheitentabellen, je in der kleinsten ganzzahligen Basiseinheit (exakt, keine Rundung in der Tabelle)
+#: eigene Einheitentabellen, je in der kleinsten ganzzahligen Basiseinheit (exakt, keine Rundung in der Tabelle)
 EINHEITEN: dict[str, dict[str, int]] = {
     "laenge_mikrometer": {"mm": 1000, "cm": 10_000, "m": 1_000_000, "km": 1_000_000_000, "in": 25_400,
                           "ft": 304_800, "yd": 914_400, "mi": 1_609_344_000},
@@ -723,6 +725,7 @@ def _faltung_stufe2(faelle: list[tuple[list[int], int]], *, arten: list[str], st
 
 # ================================================================== Stufe 2b: Korpus (Lernschleife)
 KORPUS_DATEI = "entwurf-korpus.kiz"
+KORPUS_SCHEMA = "kaizen.kiz-entwurf-korpus/1"
 MAX_KORPUS = 1000
 #: Regel KORPUS: gemeinsame Zweckwörter zählen erst ab dieser Länge (Füllwörter wie „für“, „über“ zählen nie)
 KORPUS_WORTLAENGE = 5
@@ -741,8 +744,8 @@ def korpus_vermerken(root: Any, *, zweck: str, schlagworte: list[str] | None, te
 
     pfad = W.ablage(root) / KORPUS_DATEI
     satz = json_ablage.lesen(pfad) if json_ablage.vorhanden(pfad) else {}
-    if not isinstance(satz, dict) or satz.get("schema") != "zenith.kiz-entwurf-korpus/1":
-        satz = {"schema": "zenith.kiz-entwurf-korpus/1", "paare": []}
+    if not isinstance(satz, dict) or not schema_gleich(satz.get("schema"), KORPUS_SCHEMA):
+        satz = {"schema": KORPUS_SCHEMA, "paare": []}
     satz["paare"] = (satz["paare"] + [{
         "zeit": ortszeit().isoformat(timespec="seconds"), "zweck": str(zweck)[:500],
         "schlagworte": [str(s)[:40] for s in (schlagworte or [])][:20], "testfaelle": len(testfaelle),
@@ -894,17 +897,18 @@ def selbst_bauen(root: Any, name: str, zweck: str, testfaelle: list[dict[str, An
     return {**gebaut, "entwurf": {k: e[k] for k in ("sekunden", "herkunft")}}
 
 
-# ================================================================== Ausgang je Bauauftrag (Agent 73: erst ZENITH)
+# ================================================================== Ausgang je Bauauftrag (erst der eigene Entwurf)
 #: 29.10.2026 (Auflage b): jeder Bauauftrag endet in genau einem Ausgang -- gezählt im Kern
 AUSGAENGE = ("selbst", "rueckfall_modell", "beide_gescheitert")
 AUSGANG_DATEI = "entwurf-ausgaenge.kiz"
+AUSGANG_SCHEMA = "kaizen.kiz-entwurf-ausgaenge/1"
 EREIGNIS_AUSGANG = "kiz.entwurf.ausgang"
 MAX_AUSGANG_ZEILEN = 200
 
 
 def ausgang_vermerken(root: Any, ausgang: str, *, zweck: str = "", grund: str = "", sha256: str | None = None,
                       ereignis: Callable[[str, dict[str, Any]], Any] | None = None) -> dict[str, int]:
-    """Einen Ausgang vermerken: ``selbst`` (ZENITH hat entworfen und gebaut), ``rueckfall_modell`` (der eigene Entwurf
+    """Einen Ausgang vermerken: ``selbst`` (der eigene Entwurf hat entworfen und gebaut), ``rueckfall_modell`` (der eigene Entwurf
     scheiterte mit `grund`, das Modell baute), ``beide_gescheitert``. Antwort: die Zähler danach."""
     from .host import datensaetze as json_ablage
     from .host import jetzt as ortszeit
@@ -915,8 +919,8 @@ def ausgang_vermerken(root: Any, ausgang: str, *, zweck: str = "", grund: str = 
         raise W.WerkzeugFehler(f"Ausgang: {', '.join(AUSGAENGE)}")
     pfad = W.ablage(root) / AUSGANG_DATEI
     satz = json_ablage.lesen(pfad) if json_ablage.vorhanden(pfad) else {}
-    if not isinstance(satz, dict) or satz.get("schema") != "zenith.kiz-entwurf-ausgaenge/1":
-        satz = {"schema": "zenith.kiz-entwurf-ausgaenge/1", "zaehler": dict.fromkeys(AUSGAENGE, 0), "zeilen": []}
+    if not isinstance(satz, dict) or not schema_gleich(satz.get("schema"), AUSGANG_SCHEMA):
+        satz = {"schema": AUSGANG_SCHEMA, "zaehler": dict.fromkeys(AUSGAENGE, 0), "zeilen": []}
     zeile = {"zeit": ortszeit().isoformat(timespec="seconds"), "ausgang": ausgang, "zweck": str(zweck)[:500],
              "grund": str(grund)[:500], "sha256": sha256}
     satz["zaehler"][ausgang] += 1

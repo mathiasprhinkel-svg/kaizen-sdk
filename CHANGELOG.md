@@ -2,6 +2,31 @@
 
 Änderungen des KAIZEN-SDK, neueste Version zuerst. Pakete und Dokumentation: https://threadcore.de/kaizen/.
 
+## Fassung vom 13.12.2026 (Modulversion 0.5.0)
+
+Neuer Befehl HOSTCALL, Gleitkomma und Listen im strukturierten KAIZEN.
+
+- Neu: Befehl `HOSTCALL` (0x80, Befehlssatz v6, jetzt 99 Befehle). Ein Programm ruft damit Funktionen des Wirts aus dem Katalog `kaizen.fremd/1` (`fremd.kiz`, im Paket) auf: 1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow. Der Verifier prüft vor dem Lauf Kennung (nur Konstante), Stapelwirkung und Fähigkeit; unbekannte Kennungen werden abgewiesen. Python rechnet bitgleich, C99, JavaScript und die native VM innerhalb von 1 ULP; Shell-Ziele lehnen HOSTCALL ab.
+- Neu: Modus `listen` (Listen im Heap mit Grenzprüfung) und Modus `gleitkomma` (Gleitkomma-Grundrechnung über die vorhandenen F-Befehle) im strukturierten KAIZEN.
+- Neu: Prüfart `abbruch` im Verifier für den gekennzeichneten absichtlichen Abbruch bei ungültiger Eingabe; jedes andere Teilen durch null bleibt ein Fehler.
+- Bitcode: Programme ohne erweiterte Befehle bleiben bytegleich v5; mit erweiterten Befehlen v6. Jeder ältere Bitcode bleibt gültig.
+
+## Fassung vom 12.12.2026 (Modulversion 0.4.1)
+
+Paket ohne Nennungen anderer Produkte.
+
+- Das Paket nennt keine anderen Produkte mehr: Quelltext, Kommentare, Beispiele, Weboberfläche, Doku, Herkunftsliste und
+  Tests sind neutral gefasst. Der Bau hält an, wenn eine solche Nennung in Baum, Wheel oder sdist steht.
+- Nicht mehr enthalten: das Modul der Bibliothek aus den Funktionen eines bestimmten Wirtsprogramms (es las dessen
+  Quelltext und lieferte ohne dieses Programm nichts). Die IDE antwortet unter `/v1/kaizen/wirt-bibliothek` mit
+  `NICHT_ENTHALTEN` und blendet die Box aus.
+- Kennungen in Datensätzen und Antworten tragen den Namensraum `kaizen` (etwa `kaizen.verify/1`, `kaizen.kiz-werkzeug/1`,
+  `kaizen.text.hervorhebung/1`); gespeicherte KIZ-Werkzeuge, Entwurfskorpus und Werkzeugbedarf älterer Fassungen werden
+  weiter gelesen. Die Schwelle der Werkzeugvorschläge steht in `config/kaizen.json`.
+- Beispielspiele: der Gegner heißt „CPU“.
+- Funktionen, Befehlssatz, Container und die Schnittstellen `kaizen.ki/1`, `kaizen.host/1` und `kaizen.ide/1` (Wege und
+  Felder) sind unverändert; jeder ältere Bitcode bleibt gültig.
+
 ## Fassung vom 07.12.2026 (Modulversion 0.4.0)
 
 Native VM.
@@ -87,7 +112,7 @@ Erster Stand des SDK, Lizenz Apache-2.0, Paketname `kaizen-sdk`.
 - Werkzeugschnittstelle für Agenten mit JSON-Schema für Ein- und Ausgabe; stdio-Dienst `kaizen dienst` (JSON-RPC 2.0,
   als MCP-Server verwendbar); Beschreibungen in den Formen `kaizen`, `mcp`, `anthropic`, `openai`.
 - ISA-Beschreibung für Modelle, erzeugt aus den Tabellen der ISA; die Beispiele darin sind ausgeführt.
-- Hostschnittstelle `kaizen.host/1` mit Standardwirt; das Paket läuft ohne ZENITH.
+- Hostschnittstelle `kaizen.host/1` mit Standardwirt; das Paket läuft nur mit der Standardbibliothek.
 - Ziele Python, C99, JavaScript und Arduino stellen alle 98 Befehle dar, auch die Registerbefehle. C99 und JavaScript
   rechnen an den Randwerten wie die normative Semantik (gemessen: 0 von 46 Befehlen weichen ab, vorher 8 bzw. 29).
 - Arduino: `IN` liest von Serial, Ausgabe mit vollen 64 Bit, Speichergrößen für Mikrocontroller wählbar.

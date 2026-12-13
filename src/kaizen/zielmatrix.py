@@ -24,6 +24,8 @@ _zwischen: dict[tuple[str, ...], dict[str, Any]] = {}
 
 
 def kleinstes_programm(befehl: str) -> list[str]:
+    if befehl == "HOSTCALL":
+        return ["PUSHI:1", "HOSTCALL", "HALT"]   # die Kennung muss eine Konstante sein (Katalog kaizen.fremd/1)
     return [befehl + "".join(":0" for _ in OPERAND_FIELDS_V5.get(befehl, ())), "HALT"]
 
 

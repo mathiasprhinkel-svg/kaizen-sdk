@@ -27,7 +27,7 @@ Die Tests brauchen nur die Standardbibliothek. Z3 ist optional (`pip install ".[
 - **Kein lesbarer Zwischenstand.** Zwischen Kompilieren und Zielschritt ist der Bitcode die einzige Programmform.
 - **Der Vertrag `kaizen.ki/1` ist stabil.** Felder kommen dazu, vorhandene ändern ihre Bedeutung nicht; ein Bruch ist
   eine neue Vertragsnummer.
-- **Keine Abhängigkeit zur Laufzeit** außer der Python-Standardbibliothek. Kein Import von `zenith`.
+- **Keine Abhängigkeit zur Laufzeit** außer der Python-Standardbibliothek. Kein Import außerhalb des Pakets und der Standardbibliothek.
 - Belege statt Behauptungen: was nicht ausgeführt wurde, heißt UNVERIFIED.
 
 ## Lizenz der Beiträge

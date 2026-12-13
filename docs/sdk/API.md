@@ -276,7 +276,7 @@ Instruktionsliste -> Bitcode-Container (ISA-Teil, mit Prüfsumme); `klartext` h�
 
 ## `run_bitcode(bitcode: 'bytes', *, inputs: 'list[int] | tuple[int, ...]' = (), **run_kwargs: 'Any') -> 'RunResultV5'`
 
-Programm (ISA-Teil) in der VM ausführen.
+Programm (ISA-Teil) in der VM ausführen. Mit erweiterten Befehlen über `codec_v6.run_v6` (Owner 13.12.2026
 
 ## `run_python_target(bitcode: 'bytes', *, inputs: 'list[int] | tuple[int, ...]' = ()) -> 'dict[str, Any]'`
 

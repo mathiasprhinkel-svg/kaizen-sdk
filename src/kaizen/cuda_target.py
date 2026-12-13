@@ -194,8 +194,10 @@ def _grenze(name: str, wert: int, hoechstens: int) -> int:
 
 def _geprueft(bitcode: bytes, zellen: int) -> list[tuple[str, tuple[int, ...]]]:
     from .codec_v6 import validate_program_v6
+    from .fremd import mit_kennungen
 
-    parsed = validate_program_v6(unpack_bitcode(as_isa(bitcode)))
+    # HOSTCALL (Owner 13.12.2026 12:08 MEZ): Gerätefunktionen sin, cos … mit der Fehlerschranke laut CUDA-Handbuch
+    parsed = mit_kennungen(validate_program_v6(unpack_bitcode(as_isa(bitcode))), "cuda")
     fehlt = sorted({name for name, _ in parsed if name in NICHT_DARSTELLBAR})
     if fehlt:
         raise KaizenDecodeError("cuda target does not support " + ", ".join(f"{n} ({NICHT_DARSTELLBAR[n]})" for n in fehlt)
@@ -321,7 +323,8 @@ def cuda_parameter(bitcode: bytes, *, threads: int, eingaben_je_thread: int, fun
 
 TARGET_NOTE_CUDA = {"language": "CUDA C++", "numbers": "int64_t",
                     "deviation": "Überlauf ab |x| >= 2^63; ein Programm je Thread mit festem Zustand "
-                                 f"({STAPEL} Stapelwerte, {ZELLEN} Zellen, {AUSGABEN} Ausgaben, {SCHRITTE} Schritte); kein Heap, keine Register",
+                                 f"({STAPEL} Stapelwerte, {ZELLEN} Zellen, {AUSGABEN} Ausgaben, {SCHRITTE} Schritte); kein Heap, keine Register; "
+                                 "HOSTCALL: Gerätefunktionen mit der Fehlerschranke des CUDA-Handbuchs (nicht gemessen)",
                     "suffix": ".cu", "builds": ["CUDA-Kernel (nvcc)", "CPU-Rückfall (C++)"]}
 
 __all__ = ["NICHT_DARSTELLBAR", "SCHEMA_START", "STATUS", "TARGET_NOTE_CUDA", "compile_bitcode_to_cuda", "cuda_parameter"]

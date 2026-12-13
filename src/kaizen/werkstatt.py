@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """KIZ-Werkstatt: KAIZEN-Programme im Auftragston bauen, ausführen, verfolgen, prüfen (ADR-0423).
 
-Owner 2026-09-25: 'im vca reiter ein auftragschat zum gezielten testen
-erstellen von kiz files' -- 'testen, erstellen, ...' -- 'zenith kann direkt
-in kiz programmieren ausführen debuggen, ... bevor der bedarf entsteht ins
-endformat zu wechseln' -- 'auch VCA nutzbar machen für zenith direkt'.
+Owner 2026-09-25: ein Auftragschat zum gezielten Testen und Erstellen von
+KIZ-Dateien; direkt in KIZ programmieren, ausführen und debuggen, bevor der
+Bedarf entsteht, ins Endformat zu wechseln; auch VCA direkt nutzbar machen
+(sinngemäß).
 
 Ein Programm ist sein Bitcode (ADR-0284). Die Werkstatt arbeitet deshalb auf
 der Instruktionsfolge (`PUSHI:6 PUSHI:7 MUL OUT HALT`), baut daraus den
@@ -13,7 +13,7 @@ JavaScript, Arduino, HTML) wird erst auf ausdrücklichen Wunsch übersetzt.
 
 Zwei Wege hinein, dieselbe Arbeit:
 
-* `bearbeiten(anfrage)` -- strukturiert, für ZENITH selbst (Werkzeug
+* `bearbeiten(anfrage)` -- strukturiert, für den Wirt selbst (Werkzeug
   `kaizen.werkstatt`) und Programme;
 * `auftrag(text, programm)` -- der Auftragschat im Studio: eine Zeile Text,
   das aktuelle Programm, eine Antwort in Klartext.
@@ -42,7 +42,7 @@ from .isa_v5 import OPCODES_V5
 from .isa_v6 import EXT_OPCODES
 from .verifier import verify_bitcode
 
-SCHEMA = "zenith.kaizen.werkstatt/1"
+SCHEMA = "kaizen.werkstatt/1"
 #: Obergrenzen, damit ein Auftrag den Kern nicht festhält
 MAX_SCHRITTE = 1_000_000
 SPUR_MAX = 500
@@ -300,6 +300,18 @@ def _holen(name: str, ablage: Path | None = None) -> Any:
     return hole(name)
 
 
+def _bibliotheksquelle(datei: str) -> str:
+    """Quelldatei eines Bibliothekseintrags, relativ zum Quellbaum des Wirts (`<paket>/<ordner>/<datei>`, Dienst
+    `code_aufgaben`); ohne den Dienst nur der Pfad im Ordner der Funktionen."""
+    from .host import dienst
+
+    wurzel = getattr(dienst("code_aufgaben"), "_wurzel", None)
+    if not callable(wurzel):
+        return datei
+    ordner = Path(wurzel())
+    return f"{ordner.parent.name}/{ordner.name}/{datei}"
+
+
 def beispiele_liste(ablage: Path | None = None, *, zustand: dict[str, Any] | None = None, altbestand: bool = False) -> list[dict[str, Any]]:
     """ADR-0443: die Beispiele für das Panel KAIZEN-BEISPIELE (bis 0.6.3 VCA-BEISPIELE) -- Titel, Rahmen, Sprache,
     Ziele und die Seite.
@@ -317,8 +329,8 @@ def beispiele_liste(ablage: Path | None = None, *, zustand: dict[str, Any] | Non
     if zustand is not None:
         zustand["bibliothek"] = stand
     if ablage is not None:
-        # 0.6.4 (Owner: 'möglichst viele einfache vca beispiele aus zeniths eigenen funktionen generieren und dort wie
-        # eine Bibliothek aufbauen'): geprüfte Programme aus zenith.algorithmen, je Bereich eine Kategorie
+        # 0.6.4 (Owner: möglichst viele einfache Beispiele aus den eigenen Funktionen als Bibliothek, sinngemäß): geprüfte
+        # Programme aus den Funktionen des Wirts (Dienst code_aufgaben), je Bereich eine Kategorie
         from .bibliothek import laden, laden_oder_bauen
 
         try:
@@ -336,7 +348,7 @@ def beispiele_liste(ablage: Path | None = None, *, zustand: dict[str, Any] | Non
                         "sprache": "strukturiert", "ziele": _ZIELE_JE_RAHMEN["text"], "seite": None,
                         "kategorie": f"Bibliothek · {e.bereich}", "modus": MODUS["text"],
                         "zielformate": ["Quelltext"] + [f[0] for f in ZIELFORMATE["text"]],
-                        "eingaben": [], "takt_ms": None, "quelle_datei": f"zenith/algorithmen/{e.datei}",
+                        "eingaben": [], "takt_ms": None, "quelle_datei": _bibliotheksquelle(e.datei),
                         "tests": e.tests, **_kennzahlen(e)})
     return aus
 
@@ -646,7 +658,7 @@ def auftrag(text: str, programm: list[str] | None = None, *, ablage: Path | None
 
         knoten_kiz = dienst("knoten_kiz")
         if knoten_kiz is None:
-            return antwort(["Die Knoten-KIZ gehören zum ZENITH-Kern und fehlen in dieser Installation."])
+            return antwort(["Die Knoten-KIZ gehören dem Wirt und fehlen in dieser Installation."])
         name = rest.strip().lower()
         if not name:
             stand = knoten_kiz.pruefen()

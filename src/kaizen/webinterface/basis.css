@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* C701 (ADR-0830, analog Produktion/ADR-0826): Grundgestalt der Weboberfläche des KAIZEN-Moduls -- dieselben Farbwerte wie das
    Studio (ADR-0278, „farben etc behalten wir“), aber eine eigene, vom Studio unabhängige Datei (wortgetreu aus
-   module/produktion/referenz/zenith/produktion/webinterface/basis.css übernommen, Teile-/Stationen-Regeln entfernt, die
+   der Weboberfläche des Moduls Produktion (basis.css) übernommen, Teile-/Stationen-Regeln entfernt, die
    KAIZEN nicht braucht). Die Regeln der Werkstatt-Box stehen in kaizen.css. */
 :root {
   --bg: #04060e;

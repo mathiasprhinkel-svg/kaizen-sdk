@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""KAIZEN-Bibliothek: KIZ-Programme aus ZENITHs eigenen Funktionen, geprüft gegen deren Beispiele (0.6.4).
+"""KAIZEN-Bibliothek: KIZ-Programme aus den eigenen Funktionen des Wirts, geprüft gegen deren Beispiele (0.6.4).
 
-Owner 2026-09-27: 'ggf möglichst viele einfache vca beispiele aus zeniths eigenen funktionen generieren und dort wie
-eine Bibliothek aufbauen'.
+Owner 2026-09-27: möglichst viele einfache Beispiele aus den eigenen Funktionen erzeugen und daraus eine Bibliothek
+aufbauen (sinngemäß).
 
-Quelle sind die eigenständigen Funktionen aus `zenith.algorithmen` (dieselbe Auswahl wie die code-editor-Aufgaben,
-`assimilation.code_aufgaben.kandidaten`). Je Funktion:
+Quelle sind die eigenständigen Funktionen, die der Wirt über den Dienst `code_aufgaben` anbietet (`kandidaten`). Je Funktion:
 
 1. Typangaben und Docstring weg, der Rumpf bleibt -- das strukturierte KAIZEN versteht eine Python-Teilmenge.
 2. Aus den Beispielen des Docstrings die Aufrufe mit ganzen Zahlen und ganzzahligem bzw. Wahrheitswert-Ergebnis
@@ -203,7 +202,7 @@ def speichern(ergebnis: dict[str, Any], ablage: Path) -> Path:
     ziel = ablage / INDEX
     ziel.write_bytes(pack_container(PART_TEXT, FASSUNG, zlib.compress(roh, 9), klartext={
         "Titel": "KAIZEN-Bibliothek", "Zielplattform": "Studio, Reiter VCA (KAIZEN-BEISPIELE)",
-        "Beschreibung": f"{len(ergebnis['eintraege'])} geprüfte Programme aus zenith.algorithmen"}))
+        "Beschreibung": f"{len(ergebnis['eintraege'])} geprüfte Programme aus den Funktionen des Wirts"}))
     with _sperre:
         _zwischen.clear()
     return ziel

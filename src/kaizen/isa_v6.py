@@ -180,6 +180,14 @@ EXT_OPCODES: dict[str, int] = {
     "TID": 0x70,       # -> Nummer des Threads (VM und Einzelprogramm: 0)
     "INAT": 0x71,      # index -> Wert des gemeinsamen Felds an dieser Stelle (nur lesen; ausserhalb: Laufzeitfehler)
     "INCNT": 0x72,     # -> Zahl der Eingaben dieses Programms
+
+    # -- 0x80-0x8F: Wirt ---------------------------------------------------
+    # Owner-Freigabe 13.12.2026 12:08 MEZ, wörtlich „3 hostcall freigeben“ (Entwurf
+    # ADR-1265): eine Fremdfunktion des Wirts aufrufen. Stapel
+    # `a1 … an kennung -> r1 … rm`; die Kennung ist eine Konstante (unmittelbar davor ein PUSHI) und steht im
+    # Katalog `kaizen.fremd/1` (fremd.py, fremd.kiz), der Signatur, Stapelwirkung, Fähigkeit und Determinismus führt.
+    # Unbekannte oder nicht konstante Kennung: der Verifier weist ab, die VM bricht mit Laufzeitfehler ab.
+    "HOSTCALL": 0x80,  # a1 … an kennung -> r1 … rm (Wirkung aus dem Katalog)
 }
 
 #: Erweiterte Instruktionen mit Operandenfeldern (nach den 8 Escape-Bits).
@@ -211,6 +219,8 @@ EXT_STACK_EFFECT: dict[str, tuple[int, int]] = {
     "CLZ32": (1, 1), "POPCNT32": (1, 1),
     "F32DEMOTE": (1, 1), "F32PROMOTE": (1, 1),
     "TID": (0, 1), "INAT": (1, 1), "INCNT": (0, 1),
+    # nur die Kennung; die Argumente und Ergebnisse kommen aus dem Katalog (`fremd.wirkung`, Verifier `_wirkung`)
+    "HOSTCALL": (1, 0),
 }
 
 MASK64 = (1 << 64) - 1

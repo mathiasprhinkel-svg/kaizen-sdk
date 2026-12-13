@@ -9,12 +9,13 @@ Host-Kopf muss der eigene sein (DNS-Rebinding), eine Änderung braucht JSON und 
 Eine bestehende Datei wird nur mit ausdrücklicher Zustimmung der Anfrage überschrieben (`ueberschreiben: true`).
 
 `Ide.antworten` rechnet die Antworten ohne Netz (so auch im Test); `Server` trägt sie über HTTP. Die Formen der Endpunkte
-`/v1/kaizen/*` sind die des ZENITH-Kerns, damit dieselbe Oberfläche an beiden läuft; was der Wirt liefern müsste (Bibliothek aus
-ZENITH-Funktionen, Freigaben), steht mit Grund in der Antwort statt als Fehler.
+`/v1/kaizen/*` sind die des Wirtsprogramms, damit dieselbe Oberfläche an beiden läuft; was der Wirt liefern müsste (Bibliothek aus
+den Funktionen des Wirts, Freigaben), steht mit Grund in der Antwort statt als Fehler.
 """
 from __future__ import annotations
 
 import contextvars
+import importlib.util
 import json
 import mimetypes
 import os
@@ -183,15 +184,16 @@ class Ide:
         from .werkstatt import HILFE, ZIELE
 
         wirt = host.aktuell()
-        bibliothek = {"angeschlossen": wirt.dienst("quellpfade") is not None,
-                      "grund": "die Bibliothek aus ZENITH-Funktionen liest den Quelltext des ZENITH-Kerns; ohne ZENITH entfällt sie"}
+        enthalten = importlib.util.find_spec(".wirt_bibliothek", __package__) is not None
+        bibliothek = {"angeschlossen": enthalten and wirt.dienst("quellpfade") is not None, "enthalten": enthalten,
+                      "grund": "die Bibliothek aus den Funktionen des Wirts liest dessen Quelltext; ohne den Dienst quellpfade entfällt sie"}
         return Antwort.json({
             "schema": SCHEMA, "programm": PROGRAMM, "version": __version__, "wirt": wirt.kennung, "token": False,
             "zeit": host.jetzt().isoformat(timespec="seconds"), "seit": self.seit, "ablage": str(self.wurzel),
             "python": sys.version.split()[0], "ziele": list(ZIELE), "befehle": list(HILFE),
             "beenden": self.beenden is not None,
             "anschluesse": {"modell": self.modell.stand() if self.modell else {"angeschlossen": False, "grund": GRUND_AUS},
-                            "zenith_bibliothek": bibliothek}})
+                            "wirt_bibliothek": bibliothek}})
 
     def beispiele(self, _query: dict[str, list[str]]) -> Antwort:
         from .werkstatt import beispiele_liste
@@ -199,13 +201,17 @@ class Ide:
         zustand: dict[str, Any] = {}
         return Antwort.json({"beispiele": beispiele_liste(self.werkstatt, zustand=zustand, altbestand=True), **zustand})
 
-    def zenith_bibliothek(self, _query: dict[str, list[str]]) -> Antwort:
-        from .zenith_bibliothek import laden, stand_und_bauen, zahlen
+    def wirt_bibliothek(self, _query: dict[str, list[str]]) -> Antwort:
+        try:
+            from .wirt_bibliothek import laden, stand_und_bauen, zahlen
+        except ImportError:                            # das eigenständige Paket führt die Bibliothek des Wirts nicht
+            return Antwort.json({"schema": SCHEMA, "vorhanden": False, "zustand": "NICHT_ENTHALTEN",
+                                 "grund": "Diese Installation enthält keine Bibliothek aus den Funktionen eines Wirts."})
 
-        ordner = self.wurzel / "zenith-bibliothek"
+        ordner = self.wurzel / "wirt-bibliothek"
         if host.aktuell().dienst("quellpfade") is not None:
             return Antwort.json(stand_und_bauen(ordner))
-        grund = ("Diese Bibliothek entsteht aus dem Quelltext des ZENITH-Kerns. Ohne ZENITH wird sie nicht gebaut; Beispiele und eigene "
+        grund = ("Diese Bibliothek entsteht aus dem Quelltext des Wirts. Ohne dessen Dienst quellpfade wird sie nicht gebaut; Beispiele und eigene "
                  "Programme bleiben davon unberührt.")
         daten = laden(ordner)                          # ein schon gebauter Index wird gelesen, nie neu gebaut
         if daten is None:
@@ -222,7 +228,7 @@ class Ide:
                 job, neu = exe_job_starten(self.laeufe, name, self.werkstatt)["job_id"], True
             except LaeuftSchon as schon:
                 job, neu = schon.job_id, False
-            return Antwort.json({"schema": "zenith.kaizen.exe-lauf/1", "laeuft": True, "beispiel": name, "format": format_name,
+            return Antwort.json({"schema": "kaizen.exe-lauf/1", "laeuft": True, "beispiel": name, "format": format_name,
                                  "job_id": job, "neu": neu, "gestartet": self.laeufe.get(job)["started_utc"],
                                  "zeitgrenze_s": BUILD_TIMEOUT_S, "stand_url": "/v1/kaizen/lauf?id=" + job,
                                  "hinweis": "Die EXE wird im Hintergrund gebaut."}, HTTPStatus.ACCEPTED)
@@ -318,8 +324,8 @@ class Ide:
 
         liste = wz.liste(self.wurzel)
         for kandidat in liste["kandidaten"]:                      # Freigaben gehören dem Wirt (Governance), nicht der IDE
-            kandidat["freigabe_angebot"] = {"freigebbar": False, "grund": "Freigaben brauchen den ZENITH-Kern"}
-        return Antwort.json({"schema": "zenith.kiz-werkzeuge.liste/1", **liste})
+            kandidat["freigabe_angebot"] = {"freigebbar": False, "grund": "Freigaben gibt nur der Wirt (Governance)"}
+        return Antwort.json({"schema": "kaizen.kiz-werkzeuge.liste/1", **liste})
 
     def hervorhebung_sprachen(self, _query: dict[str, list[str]]) -> Antwort:
         from .ide_text import sprachen
@@ -410,7 +416,7 @@ class Ide:
 
 
 _GET: dict[str, Callable[[Ide, dict[str, list[str]]], Antwort]] = {
-    "/v1/kaizen/stand": Ide.stand, "/v1/kaizen/beispiele": Ide.beispiele, "/v1/kaizen/zenith-bibliothek": Ide.zenith_bibliothek,
+    "/v1/kaizen/stand": Ide.stand, "/v1/kaizen/beispiele": Ide.beispiele, "/v1/kaizen/wirt-bibliothek": Ide.wirt_bibliothek,
     "/v1/kaizen/zielformat": Ide.zielformat, "/v1/kaizen/lauf": Ide.lauf, "/v1/kaizen/ziele": Ide.ziele, "/v1/kaizen/seite": Ide.seite,
     "/v1/kaizen/datei": Ide.datei, "/v1/kaizen/ablage": Ide.ablage, "/v1/kaizen/jobdatei": Ide.jobdatei, "/v1/kaizen/isa": Ide.isa, "/v1/kaizen/zielmatrix": Ide.zielmatrix,
     "/v1/kaizen/hilfe": Ide.hilfe, "/v1/kiz/werkzeuge": Ide.werkzeuge, "/v1/text/hervorhebung": Ide.hervorhebung_sprachen,

@@ -14,7 +14,7 @@ Schreibweise mit Sprungmarken (`assemble_v5`) und drei Hilfen dieser Datei:
                     sein Unicode-Wert, dann OUT);
 * `NL`              einen Zeilenumbruch ausgeben.
 
-Die Ziele `webseite` und `spiel` (`zenith.kaizen.rahmen`) machen aus den
+Die Ziele `webseite` und `spiel` (`kaizen.rahmen`) machen aus den
 Ausgaben etwas Sichtbares: eine Seite aus den ausgegebenen Zeichen, ein
 Rasterspiel, dessen Logik je Takt das KAIZEN-Programm rechnet.
 
@@ -79,7 +79,7 @@ class Beispiel:
     quelle: str
     eingaben: tuple[int, ...] = ()
     takt_ms: int = 150          # Ziele spiel und leinwand: Zeit je Takt
-    sprache: str = "asm"        # ADR-0443: 'struktur' -- Python-Teilmenge, übersetzt von zenith.kaizen.struktur
+    sprache: str = "asm"        # ADR-0443: 'struktur' -- Python-Teilmenge, übersetzt von kaizen.struktur
 
     def programm(self) -> list[str]:
         if self.sprache == "struktur":
@@ -103,7 +103,7 @@ def _struktur_befehle(quelle: str, modus: str) -> list[str]:
 
 
 TTT_QUELLE = '''
-# Tic-Tac-Toe Infinite -- du (X) gegen ZENITH (O). Jede Seite hat höchstens drei Zeichen; das vierte
+# Tic-Tac-Toe Infinite -- du (X) gegen die CPU (O). Jede Seite hat höchstens drei Zeichen; das vierte
 # löscht das älteste eigene. Klein geschrieben (x, o) = verschwindet beim nächsten eigenen Zug.
 # Konsolenprotokoll: Eingaben eingabe, runde, zufall, n, zustand[n]; Ausgaben Zeichen..., -1, status, n, zustand[n]
 # Speicher: 0 eingabe, 1 runde, 2 zufall, 3 n; Brett 100..108 (0 frei, 1 X, 2 O), Probebrett 110..118,
@@ -124,7 +124,7 @@ z_rest:
 erststart:
   PUSHI:0 STORE:29 PUSHI:0 STORE:30
   CALL:@neues_spiel
-TEXT TIC-TAC-TOE INFINITE -- du spielst X, ZENITH spielt O.
+TEXT TIC-TAC-TOE INFINITE -- du spielst X, die CPU spielt O.
   NL
 TEXT Jede Seite hat höchstens drei Zeichen: das vierte löscht das älteste eigene.
   NL
@@ -149,20 +149,20 @@ laeuft:
   LOAD:0 PUSHI:1 SUB STORE:45
   PUSHI:1 STORE:41 CALL:@setzen
   PUSHI:100 STORE:40 PUSHI:1 STORE:41 CALL:@gewinn
-  LOAD:44 JZ:@zenith_zieht
+  LOAD:44 JZ:@cpu_zieht
   PUSHI:1 STORE:28 LOAD:29 PUSHI:1 ADD STORE:29
 TEXT Drei in einer Reihe -- du gewinnst!
   NL
   JMP:@anzeigen
-zenith_zieht:
+cpu_zieht:
   CALL:@wahl
   PUSHI:2 STORE:41 CALL:@setzen
-TEXT ZENITH setzt auf
+TEXT CPU setzt auf
   PUSHI:32 OUT LOAD:45 PUSHI:49 ADD OUT PUSHI:46 OUT NL
   PUSHI:100 STORE:40 PUSHI:2 STORE:41 CALL:@gewinn
   LOAD:44 JZ:@anzeigen
   PUSHI:2 STORE:28 LOAD:30 PUSHI:1 ADD STORE:30
-TEXT Drei in einer Reihe -- ZENITH gewinnt.
+TEXT Drei in einer Reihe -- die CPU gewinnt.
   NL
   JMP:@anzeigen
 ungueltig:
@@ -176,7 +176,7 @@ anzeigen:
   NL CALL:@brett NL
 TEXT Stand: du
   PUSHI:32 OUT LOAD:29 CALL:@zahl
-TEXT , ZENITH
+TEXT , CPU
   PUSHI:32 OUT LOAD:30 CALL:@zahl NL
   LOAD:28 JZ:@frage
 TEXT 0 = neues Spiel, 99 = beenden
@@ -191,7 +191,7 @@ frage_ende:
 ende_spiel:
 TEXT Danke fürs Spielen. Endstand: du
   PUSHI:32 OUT LOAD:29 CALL:@zahl
-TEXT , ZENITH
+TEXT , CPU
   PUSHI:32 OUT LOAD:30 CALL:@zahl NL
   PUSHN:-1 OUT PUSHI:1 OUT
   CALL:@zustand_aus
@@ -240,7 +240,7 @@ g_ende:
   RET
 
 wahl:
-  # ZENITHs Zug nach 45: gewinnen, sonst blocken, sonst Mitte, sonst ein zufälliges freies Feld
+  # Zug der CPU nach 45: gewinnen, sonst blocken, sonst Mitte, sonst ein zufälliges freies Feld
   PUSHI:2 STORE:71 CALL:@suche_gewinn LOAD:72 PUSHI:0 GE JNZ:@w_fertig
   PUSHI:1 STORE:71 CALL:@suche_gewinn LOAD:72 PUSHI:0 GE JNZ:@w_fertig
   PUSHI:104 LOADI JNZ:@w_zufall
@@ -693,7 +693,7 @@ p_weiter:
   LOAD:1 PUSHI:1 ADD STORE:1
   JMP:@p_aussen
 p_ende:
-TEXT </p><footer>Erzeugt in der KIZ-Werkstatt von ZENITH.</footer></html>
+TEXT </p><footer>Erzeugt in der KIZ-Werkstatt.</footer></html>
   HALT
 """ + _ZAHL
 
@@ -972,7 +972,7 @@ BEISPIELE: dict[str, Beispiel] = {b.name: b for b in (
     Beispiel("leben", "Spiel des Lebens", "spiel", "Conways Zellautomat, Ränder verbunden -- Leertaste würfelt neu",
              LEBEN, takt_ms=300),
     Beispiel("tictactoe", "Tic-Tac-Toe Infinite", "konsole",
-             "du gegen ZENITH, je höchstens drei Zeichen -- im Browser oder als native EXE (exe tictactoe)", TICTACTOE),
+             "du gegen die CPU, je höchstens drei Zeichen -- im Browser oder als native EXE (exe tictactoe)", TICTACTOE),
     # Owner 2026-09-25: 'dann noch paar simple beispiele ein python labyrinth, ...'
     Beispiel("labyrinth", "Labyrinth", "python", "Tiefensuche mit Rücksprung; Startwert, Breite, Höhe als Eingaben "
              "-- als Python-Skript: python labyrinth.py 42 25 12", LABYRINTH, (2026, 19, 9)),
@@ -985,10 +985,10 @@ BEISPIELE: dict[str, Beispiel] = {b.name: b for b in (
     # lustige und beeindruckende' Beispiele, 'Tower defense', 'Arkanoid ... im neuen Format', 'Eingabeformular das
     # multitarget fähig ist', 'paar einfache Beispiele'
     Beispiel("ttt_extended", "Tic-Tac-Toe Extended", "konsole",
-             "5 x 5, vier in einer Reihe -- ZENITH bewertet alle 28 Viererreihen; Browser oder native EXE",
+             "5 x 5, vier in einer Reihe -- die CPU bewertet alle 28 Viererreihen; Browser oder native EXE",
              _S.TTT_EXTENDED, sprache="struktur"),
     Beispiel("kern_breakout", "Kern-Breakout", "leinwand",
-             "Arkanoid im neuen Format: Steinringe um ZENITHs Kern, der Schläger kreist, der Kern zieht den Ball an",
+             "Arkanoid im neuen Format: Steinringe um einen Kern, der Schläger kreist, der Kern zieht den Ball an",
              _S.KERN_BREAKOUT, takt_ms=33, sprache="struktur"),
     Beispiel("tower_defense", "Tower Defense", "leinwand",
              "Wellen auf dem Pfad, Türme bauen, verbessern, verkaufen -- Klick, Rechtsklick, Leertaste",

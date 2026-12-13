@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """C750: Werkzeuge als KIZ „on the fly“ -- bauen, prüfen, ausführen, wiederfinden, freigeben.
 
-Owner 28.10.2026: „Kai zenith agent73 muss in der Lage on the Fox nötige Werkzeuge in kiz zu entwickeln die für einen
-Auftrag fehlen“ -- „On the fly meinte ich“. Entwurf und Entscheidungen 29.10.2026.
+Owner 28.10.2026: der Agent muss für einen Auftrag fehlende Werkzeuge „on the fly“ in KIZ entwickeln können (sinngemäß). Entwurf und Entscheidungen 29.10.2026.
 
 Ablauf: Agent 73 bemerkt im Auftrag ein fehlendes Werkzeug, schreibt zuerst Testfälle aus den Auftragsdaten, sucht ein
 vorhandenes Werkzeug (`suchen`), sonst schreibt sein Modell die KAIZEN-Instruktionen und reicht sie mit den Testfällen
@@ -37,7 +36,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-SCHEMA = "zenith.kiz-werkzeug/1"
+from ._basis import schema_gleich
+
+SCHEMA = "kaizen.kiz-werkzeug/1"
 ORDNER = "kiz-werkzeuge"
 KANDIDATEN = "kandidaten"
 EIGEN = "eigen"
@@ -235,7 +236,7 @@ def _lesen(pfad: Path) -> dict[str, Any]:
     from .host import datensaetze as json_ablage
 
     satz = json_ablage.lesen(pfad)
-    if not isinstance(satz, dict) or satz.get("schema") != SCHEMA:
+    if not isinstance(satz, dict) or not schema_gleich(satz.get("schema"), SCHEMA):
         raise WerkzeugFehler(f"kein KIZ-Werkzeug: {pfad.name}")
     return satz
 

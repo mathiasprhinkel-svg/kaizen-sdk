@@ -49,7 +49,7 @@ from typing import Any
 from .isa_v5 import OPCODES_V5, split_operand_v5
 from .isa_v6 import EXT_OPCODES, EXT_STACK_EFFECT
 
-VERIFIER_SCHEMA = "zenith.kaizen.verify/1"
+VERIFIER_SCHEMA = "kaizen.verify/1"
 
 #: Wie oft eine Schleife beim symbolischen Durchlauf höchstens entrollt wird.
 DEFAULT_UNROLL = 32
@@ -133,6 +133,54 @@ def _stack_effect(name: str) -> tuple[int, int] | None:
     return EXT_STACK_EFFECT.get(name)
 
 
+def _wirkung(parsed: list[tuple[str, tuple[int, ...]]], pc: int) -> tuple[int, int] | None:
+    """Stapelwirkung an `pc`; bei `HOSTCALL` mit konstanter, bekannter Kennung aus dem Katalog `kaizen.fremd/1`
+    (Kennung plus Argumente -> Ergebnisse), sonst die Grundwirkung (nur die Kennung) -- dann meldet `check_hostcall`."""
+    name = parsed[pc][0]
+    if name == "HOSTCALL":
+        from .fremd import konstante_kennung, wirkung
+
+        kennung = konstante_kennung(parsed, pc)
+        stelle = wirkung(kennung) if kennung is not None else None
+        if stelle is not None:
+            return 1 + stelle[0], stelle[1]
+    return _stack_effect(name)
+
+
+def check_hostcall(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding]:
+    """Prüfart `hostcall` (Owner 13.12.2026 12:08 MEZ, „3 hostcall freigeben“): vor dem Lauf, ohne Solver.
+
+    Jeder `HOSTCALL` braucht unmittelbar davor ein `PUSHI` mit einer Kennung aus dem Katalog `kaizen.fremd/1`, und kein
+    Sprung darf direkt auf den `HOSTCALL` führen (dann käme die Kennung auf einem anderen Pfad von woanders). Ein
+    Programm mit `CALLI` kann das nicht zeigen (das Ziel steht erst zur Laufzeit fest) und wird mit `HOSTCALL`
+    abgewiesen. Erlaubt ist nur die Fähigkeit `rein`."""
+    stellen = [pc for pc, (name, _) in enumerate(parsed) if name == "HOSTCALL"]
+    if not stellen:
+        return []
+    from .fremd import eintrag, konstante_kennung
+
+    ziele = {ops[0] for name, ops in parsed if name in ("JMP", "JZ", "JNZ", "CALL")}
+    mit_calli = any(name == "CALLI" for name, _ in parsed)
+    for pc in stellen:
+        kennung = konstante_kennung(parsed, pc)
+        if kennung is None:
+            grund = f"HOSTCALL an Stelle {pc}: Kennung nicht konstant (davor kein PUSHI)"
+        elif pc in ziele:
+            grund = f"HOSTCALL an Stelle {pc}: ein Sprung führt direkt darauf, die Kennung ist nicht sicher konstant"
+        elif mit_calli:
+            grund = f"HOSTCALL an Stelle {pc}: das Programm hat CALLI, die Kennung ist nicht sicher konstant"
+        elif eintrag(kennung) is None:
+            grund = f"HOSTCALL an Stelle {pc}: Kennung {kennung} steht nicht im Katalog kaizen.fremd/1"
+        elif eintrag(kennung)["faehigkeit"] != "rein":
+            grund = f"HOSTCALL an Stelle {pc}: Fähigkeit {eintrag(kennung)['faehigkeit']} nicht erlaubt (nur rein)"
+        else:
+            continue
+        return [Finding(check="hostcall", ok=False, at=pc, proved=True, detail=grund)]
+    namen = sorted({eintrag(konstante_kennung(parsed, pc))["name"] for pc in stellen})   # type: ignore[arg-type,index]
+    return [Finding(check="hostcall", ok=True, proved=True,
+                    detail=f"{len(stellen)} HOSTCALL mit konstanter Kennung aus kaizen.fremd/1: {', '.join(namen)}")]
+
+
 def _parse(program: list[str]) -> list[tuple[str, tuple[int, ...]]]:
     parsed = []
     for entry in program:
@@ -177,7 +225,7 @@ def check_stack_depth(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding
         if not 0 <= pc < n:
             continue
         name, operands = parsed[pc]
-        effect = _stack_effect(name)
+        effect = _wirkung(parsed, pc)
         if effect is None:
             continue
         takes, gives = effect
@@ -407,6 +455,18 @@ def _rekursion(parsed: list[tuple[str, tuple[int, ...]]]) -> int | None:
     return besuche(0)
 
 
+#: Der absichtliche Abbruch (Grenzprüfung, `raise`, `assert` -- `struktur._abbruch`, ZEN-122): `PUSHI 1, PUSHI 0, NOP,
+#: DIV`. Owner 13.12.2026 12:08 MEZ („1 a“): eigene Prüfart 'abbruch' („Abbruch bei ungültiger Eingabe“) statt
+#: 'division_by_zero'; nur genau diese markierte Folge, jedes andere `/0` bleibt ein Fehler.
+ABBRUCH_IDIOM: tuple[tuple[str, tuple[int, ...]], ...] = (("PUSHI", (1,)), ("PUSHI", (0,)), ("NOP", ()))
+
+
+def ist_abbruch(parsed: list[tuple[str, tuple[int, ...]]], pc: int) -> bool:
+    """Ist das `DIV` an `pc` der markierte, absichtliche Abbruch?"""
+    return (0 <= pc < len(parsed) and parsed[pc][0] == "DIV" and pc >= len(ABBRUCH_IDIOM)
+            and tuple((n, tuple(o)) for n, o in parsed[pc - len(ABBRUCH_IDIOM):pc]) == ABBRUCH_IDIOM)
+
+
 def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                            unroll: int = DEFAULT_UNROLL,
                            max_call_depth: int = DEFAULT_MAX_CALL_DEPTH,
@@ -492,6 +552,7 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
     def suche(k: int) -> dict[str, Any]:
         """Ein vollständiger Durchlauf mit Schranke `k` je Stelle und Pfad -- oder der Grund, warum nicht."""
         abgeschnitten = 0
+        abbrueche: set[int] = set()
         ungeprueft: list[tuple[int, str]] = []
         # (pc, Stapel, Speicher, Pfadbedingungen, Rücksprungstapel, Besuche je Stelle)
         #
@@ -529,6 +590,9 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
             ziel: int | None = pc + 1
             aufrufe = calls
 
+            if name in _DIVISIONEN and ist_abbruch(parsed, pc):
+                abbrueche.add(pc)              # absichtlicher Abbruch: der Pfad endet hier mit einem Laufzeitfehler
+                continue
             if name in _DIVISIONEN:
                 divisor = pop()
                 dividend = pop()
@@ -644,7 +708,7 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                 # Unmodellierte Instruktion: der Stapel wird nach ihrer
                 # bekannten Wirkung fortgeschrieben, die Werte werden frei
                 # und als ungenau markiert.
-                effect = _stack_effect(name)
+                effect = _wirkung(parsed, pc)
                 if effect is None:
                     continue
                 takes, gives = effect
@@ -654,7 +718,7 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                     stack.append(frei(f"v{pc}", unmodelliert=name))
             if ziel is not None:
                 work.append((ziel, stack, mem, path, aufrufe, besuche))
-        return {"art": "fertig", "abgeschnitten": abgeschnitten, "ungeprueft": ungeprueft}
+        return {"art": "fertig", "abgeschnitten": abgeschnitten, "ungeprueft": ungeprueft, "abbrueche": abbrueche}
 
     erreicht: dict[str, Any] | None = None
     schranke = 0
@@ -681,6 +745,9 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
         check="division_by_zero_ungeprueft", ok=True, at=at, proved=False,
         detail=f"ungeprüft: Divisor an Stelle {at} hängt an nicht nachgebildeten Werten ({wovon})")
         for at, wovon in sorted(set(erreicht["ungeprueft"]))]
+    findings += [Finding(check="abbruch", ok=True, at=at, proved=False,
+                         detail=f"Abbruch bei ungültiger Eingabe an Stelle {at} erreichbar (absichtlich, markiert)")
+                 for at in sorted(erreicht.get("abbrueche", ()))]
     if erreicht["abgeschnitten"]:
         text = (f"kein durch null teilender Pfad bis Schranke {schranke} gefunden "
                 f"({erreicht['abgeschnitten']} Pfadstücke dort abgeschnitten"
@@ -699,6 +766,7 @@ def verify_program(program: list[str], *, unroll: int = DEFAULT_UNROLL,
     report = VerifyReport(unrolled=unroll)
 
     report.findings.extend(check_jump_targets(parsed))
+    report.findings.extend(check_hostcall(parsed))
     report.findings.extend(check_stack_depth(parsed))
     report.findings.extend(check_reachability(parsed))
 
@@ -728,6 +796,6 @@ def verify_bitcode(bitcode: bytes, **kwargs: Any) -> VerifyReport:
 
 
 __all__ = ["BASE_STACK_EFFECT", "DEFAULT_MAX_CALL_DEPTH", "DEFAULT_MAX_SYMBOLIC_STEPS", "DEFAULT_UNROLL", "Finding", "KaizenVerifyError",
-           "VERIFIER_SCHEMA", "VerifyReport", "check_division_by_zero",
+           "VERIFIER_SCHEMA", "VerifyReport", "check_division_by_zero", "check_hostcall",
            "check_jump_targets", "check_reachability", "check_stack_depth",
            "verify_bitcode", "verify_program"]

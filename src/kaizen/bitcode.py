@@ -37,8 +37,15 @@ REGISTERBITS = {WIDTH_CODE[breite]: WIDTH_BITS[breite] for breite in WIDTH_CODE}
 
 def pack_bitcode(instructions: list[str], *, klartext: dict[str, str] | None = None) -> bytes:
     """Instruktionsliste -> Bitcode-Container (ISA-Teil, mit Prüfsumme); `klartext` hängt Titel, Zielplattform
-    und Beschreibung lesbar ans Ende (Owner-Auftrag 9) -- der Bitstrom bleibt derselbe."""
-    return pack_container(PART_ISA, BITCODE_ISA_VERSION, encode_program_v5(instructions), klartext=klartext)
+    und Beschreibung lesbar ans Ende (Owner-Auftrag 9) -- der Bitstrom bleibt derselbe.
+
+    Owner 13.12.2026 12:08 MEZ („2 ja“): ein Programm mit erweiterten Befehlen (Gleitkomma, Heap, feste Breiten,
+    HOSTCALL …) trägt den v6-Strom im selben ISA-Container (wie `werkstatt.packen`, C780.1; `unpack_bitcode` liest ihn
+    seit ADR-0268); ohne erweiterte Befehle bleibt der Bitcode bytegleich zur v5-Kodierung."""
+    from .codec_v6 import encode_program_v6, program_uses_extensions
+
+    strom = encode_program_v6(instructions) if program_uses_extensions(instructions) else encode_program_v5(instructions)
+    return pack_container(PART_ISA, BITCODE_ISA_VERSION, strom, klartext=klartext)
 
 
 def unpack_bitcode(bitcode: bytes) -> list[str]:
@@ -99,8 +106,16 @@ def bitcode_info(bitcode: bytes) -> dict[str, Any]:
 
 
 def run_bitcode(bitcode: bytes, *, inputs: list[int] | tuple[int, ...] = (), **run_kwargs: Any) -> RunResultV5:
-    """Programm (ISA-Teil) in der VM ausführen."""
-    return run_v5(unpack_bitcode(as_isa(bitcode)), inputs=inputs, **run_kwargs)
+    """Programm (ISA-Teil) in der VM ausführen. Mit erweiterten Befehlen über `codec_v6.run_v6` (Owner 13.12.2026
+    12:08, „2 ja“; dort ohne Schrittspur), sonst unverändert über `run_v5`."""
+    from .codec_v6 import program_uses_extensions, run_v6
+
+    programm = unpack_bitcode(as_isa(bitcode))
+    if program_uses_extensions(programm):
+        run_kwargs.pop("spur", None)
+        run_kwargs.pop("spur_max", None)
+        return run_v6(programm, inputs=inputs, **run_kwargs)   # type: ignore[return-value]
+    return run_v5(programm, inputs=inputs, **run_kwargs)
 
 
 # --------------------------------------------------------- Klartext-Kontrolle
@@ -206,9 +221,10 @@ def compile_bitcode_to_python(bitcode: bytes, *, function_name: str = "kaizen_pr
     u. a.) rechnen wie der Register-Pool der VM (Platz, Breite, Sicht);
     ihre zwei Zustandszeilen stehen nur in Programmen, die sie benutzen."""
     from .codec_v6 import validate_program_v6
+    from .fremd import mit_kennungen
 
     program = unpack_bitcode(bitcode)
-    parsed = validate_program_v6(program)
+    parsed = mit_kennungen(validate_program_v6(program), "python")   # HOSTCALL: Kennung als Operand (kaizen.fremd/1)
     lines = [
         f"def {function_name}(inputs=(), max_steps={10**6}, memory_cells=65536, max_call_depth=4096):",
         "    # Standardbibliothek, INNERHALB der Funktion: der erzeugte Code",
@@ -411,6 +427,10 @@ def _python_extended(name: str, index: int) -> list[str] | None:
 def _python_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     nxt = f"pc = {index + 1}"
     two = "b = stack.pop(); a = stack.pop()"
+    if name == "HOSTCALL":
+        from .fremd import python_zeilen
+
+        return python_zeilen(operands[0], index)
     # ADR-0303 Stufe 1: alles, was eine normative Semantik hat, wird
     # aus `semantik.py` aufgerufen statt hier nachgebaut.
     #

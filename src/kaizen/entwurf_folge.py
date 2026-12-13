@@ -549,7 +549,7 @@ def _konstante(zweck: str, faelle: list[dict[str, Any]], t0: float) -> dict[str,
     code = [x for w in werte for x in (*_konst(w), "OUT")] + ["HALT"]
     gezeigt = "".join(chr(w) for w in werte) if art == "text" else " ".join(map(str, werte))
     ausdruck = f'Text "{gezeigt[:60]}"' if art == "text" else f"Zahlen {gezeigt[:60]}"
-    herkunft = {"autor": "zenith-entwurf", "weg": "suche", "schablone": "text", "art": "konstante", "ausdruck": ausdruck,
+    herkunft = {"autor": "kaizen-entwurf", "weg": "suche", "schablone": "text", "art": "konstante", "ausdruck": ausdruck,
                 "bausteine": ["konstante"], "passende_kandidaten": 1, "gleichrangig": [ausdruck],
                 "wahlregel": "ohne Eingaben genau die Ausgabe der Testfälle; nichts erfunden", "proben": 0,
                 "suche_vollstaendig": True, "modell": None}
@@ -586,7 +586,7 @@ def _text_mit_eingabe(faelle: list[dict[str, Any]], k: int, t0: float) -> dict[s
                         "PUSHI:0", "GT", "JZ:@e", f"LOAD:{0}", f"LOAD:{T}", "DIV", "PUSHI:10", "MOD", "PUSHI:48",
                         "ADD", "OUT", f"LOAD:{T}", "PUSHI:10", "DIV", f"STORE:{T}", "JMP:@k", "e:", "HALT"]
     ausdruck = f'Text "{vorsilbe}" + Dezimalziffern von x0'
-    herkunft = {"autor": "zenith-entwurf", "weg": "suche", "schablone": "folge", "art": "text_eingabe",
+    herkunft = {"autor": "kaizen-entwurf", "weg": "suche", "schablone": "folge", "art": "text_eingabe",
                 "ausdruck": ausdruck, "bausteine": ["vorsilbe", "ziffern"], "passende_kandidaten": 1,
                 "gleichrangig": [ausdruck], "wahlregel": "einzige Eingabe, dieselbe wörtliche Vorsilbe vor den "
                 "Dezimalziffern der Eingabe in jedem Testfall; nichts erfunden", "proben": 0,
@@ -644,7 +644,7 @@ def _fizzbuzz(faelle: list[dict[str, Any]], k: int, t0: float) -> dict[str, Any]
         "ende:", "HALT",
     ]
     ausdruck = "FizzBuzz(x0): durch 3 Fizz, durch 5 Buzz, durch beide FizzBuzz, sonst die Zahl, mit Leerzeichen getrennt"
-    herkunft = {"autor": "zenith-entwurf", "weg": "suche", "schablone": "folge", "art": "fizzbuzz",
+    herkunft = {"autor": "kaizen-entwurf", "weg": "suche", "schablone": "folge", "art": "fizzbuzz",
                 "ausdruck": ausdruck, "bausteine": ["fizzbuzz"], "passende_kandidaten": 1,
                 "gleichrangig": [ausdruck], "wahlregel": "einzige Eingabe, jeder Testfall entspricht genau der "
                 "klassischen FizzBuzz-Folge 1..n; nichts erfunden", "proben": 0, "suche_vollstaendig": True,
@@ -731,7 +731,7 @@ def entwerfen(zweck: str, faelle: list[dict[str, Any]]) -> dict[str, Any]:
                 "grund": f"Folge: zwei Testfälle passen zu zu vielen Programmen (gefunden {best[3].text}) -- nenn mir "
                          "mindestens einen dritten Testfall"}
     gleich = [c[3].text for c in passend if c[:2] == best[:2]]
-    herkunft = {"autor": "zenith-entwurf", "weg": "suche", "schablone": "folge", "art": "folge", "ausdruck": best[3].text,
+    herkunft = {"autor": "kaizen-entwurf", "weg": "suche", "schablone": "folge", "art": "folge", "ausdruck": best[3].text,
                 "bausteine": ["schleife", "folge"], "passende_kandidaten": len(passend), "gleichrangig": gleich,
                 "wahlregel": "alle Testfälle erfüllt; Wortbezug; dann kleinste Form; dann meiste Wörter des Zwecks; "
                              "gleichrangige müssen an allen Proben gleich ausgeben", "proben": len(proben),

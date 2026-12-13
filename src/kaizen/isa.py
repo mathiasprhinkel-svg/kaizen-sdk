@@ -10,10 +10,8 @@ möglichen Opcode-Plätze -- die Codetabelle wächst mit jeder neuen
 Instruktion, muss aber bei jeder Erweiterung wieder präfixfrei sein
 (siehe `is_prefix_free`).
 
-Bit-I/O nutzt bewusst `zenith.udisco._bits.BitWriter/BitReader` --
-dieselbe, bereits real getestete Bit-Packing-Grundlage wie UDS7s eigene
-Entropie-Codecs (`udisco/entropy/rice.py` u. a.), statt einer neuen
-Implementierung derselben Sache."""
+Bit-I/O über den eigenen Bitstrom (`_basis.BitWriter/BitReader`, Datei
+`_bitstrom.py`), höchstwertiges Bit zuerst."""
 from __future__ import annotations
 
 from ._basis import BitReader, BitWriter, FormatError
@@ -53,7 +51,7 @@ def is_prefix_free(codes: dict[str, str]) -> bool:
 
 
 if not is_prefix_free(OPCODES):
-    raise ValueError("zenith.kaizen.OPCODES is not a valid prefix-free code table")
+    raise ValueError("kaizen.OPCODES is not a valid prefix-free code table")
 
 INSTRUCTIONS: tuple[str, ...] = tuple(OPCODES)
 _CODE_TO_NAME: dict[str, str] = {code: name for name, code in OPCODES.items()}
@@ -83,7 +81,7 @@ OPCODES_V2: dict[str, str] = {
     "JZ": "11101",
 }
 if not is_prefix_free(OPCODES_V2):
-    raise ValueError("zenith.kaizen.OPCODES_V2 is not a valid prefix-free code table")
+    raise ValueError("kaizen.OPCODES_V2 is not a valid prefix-free code table")
 
 # JMP/JZ tragen ein echtes Sprungziel als vorzeichenlose 8-Bit-Ganzzahl
 # (absoluter Instruktionsindex, 0..255) direkt im Bitstrom NACH dem
@@ -210,7 +208,7 @@ def decode_program_v2(data: bytes) -> list[str]:
 # x86 (AL/AX/EAX-Prinzip) -- eine physische Speicherzelle, mehrere benannte
 # Sichten unterschiedlicher Breite darauf, statt einer eigenen Opcode-
 # Familie pro Breite. Register selbst sind dynamisch (siehe
-# `zenith.kaizen.registers.RegisterPool`, FREE/BUSY wie `vca.blocks.
+# `kaizen.registers.RegisterPool`, FREE/BUSY wie `vca.blocks.
 # BlockPool`) -- isa.py kennt den Pool NICHT, nur rohe Bits (Slot-Index +
 # 2-Bit-Breitencode); die Poolsemantik lebt allein in interpreter.py.
 #
@@ -236,7 +234,7 @@ OPCODES_V3: dict[str, str] = {
     "RSTORE": "1111011",
 }
 if not is_prefix_free(OPCODES_V3):
-    raise ValueError("zenith.kaizen.OPCODES_V3 is not a valid prefix-free code table")
+    raise ValueError("kaizen.OPCODES_V3 is not a valid prefix-free code table")
 
 # Jedes Feld ist ein eigenes Bit-Segment im Bitstrom, in Reihenfolge.
 # RALLOC/RLOAD/RSTORE tragen (Slot, Breite): 8 Bit Slot-Index (bis zu 256
@@ -397,7 +395,7 @@ def encode_program(instructions: list[str], *, opcodes: dict[str, str] = OPCODES
 # Lage wie v0.1 vor v0.2).
 OPCODES_V4: dict[str, str] = {**OPCODES_V3, "SUB": "11111"}
 if not is_prefix_free(OPCODES_V4):
-    raise ValueError("zenith.kaizen.OPCODES_V4 is not a valid prefix-free code table")
+    raise ValueError("kaizen.OPCODES_V4 is not a valid prefix-free code table")
 
 # SUB braucht wie ADD keinen Operanden -- nur zwei Stack-Werte.
 OPERAND_FIELDS_V4: dict[str, tuple[int, ...]] = dict(OPERAND_FIELDS_V3)

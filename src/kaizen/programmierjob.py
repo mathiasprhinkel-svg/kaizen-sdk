@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """KIZ-Programmierjob: intern in KIZ-Bitcode entwickeln, das Ziel erst am Ende erzeugen (C780, ADR-0879).
 
-Owner 31.10.2026: 'zenith muss in der lage sein intern in kiz maschinencode entwickeln zu können, heißt bei programmierjobs
-intern in maschinencode kiz entwickeln mit Target der geforderten programmierplattform' -- 'kiz maschinencode ist kiz
+Owner 31.10.2026: das System muss intern in KIZ-Maschinencode entwickeln können, bei Programmierjobs also intern in
+KIZ mit dem Target der geforderten Programmierplattform (sinngemäß) -- 'kiz maschinencode ist kiz
 (binär)' -- 'zielplattform ist eine andere programmiersprache, ggf exe, ... je nach ausgangsbedingung was sein kann mit den
 genutzten befehlen(befehlssätzen)' -- 'intern wird für alle ziele in kiz binär entwickelt, die notwendigkeit der für
 Menschen lesbarkeit ergibt sich erst beim Ziel'.
@@ -60,10 +60,10 @@ from .targets import target_notes
 from .werkstatt import (GRUPPEN, MAX_SCHRITTE, UEBERSCHREIBEN, UeberschreibenGesperrt, _NAME, _bauen, _code_felder,
                         _ueberschreiben_pruefen, ausfuehren, packen)
 
-SCHEMA = "zenith.kaizen.programmierjob/1"
+SCHEMA = "kaizen.programmierjob/1"
 #: Kennzeichen für Testfälle, die der Kern selbst aus einer bekannten Aufgabe abgeleitet hat (nicht der Owner)
 TESTFAELLE_SELBST = "selbst erzeugt"
-BELEG_SCHEMA = "zenith.kaizen.programmierjob-beleg/1"
+BELEG_SCHEMA = "kaizen.programmierjob-beleg/1"
 #: Zeitgrenze je Fremdprozess der Rundreise (python, node, bash, powershell, cmd, C, EXE, WSL)
 LAUF_GRENZE_S = 60
 GRUNDSTAPEL = "Grundstapel und Rechnen"
@@ -76,10 +76,10 @@ _RAHMEN = frozenset(n for n, note in target_notes().items() if note.get("rahmen"
 #: Rahmenziele, die ein Programmierjob doch erzeugen darf (Owner 01.11.2026, C787: 'kein_erzeuger kann ja nicht sein es kann
 #: ja in kiz gebauut werden'): die Webseite -- ein Programm ohne Eingaben gibt die Seite Zeichen für Zeichen aus
 #: (Rahmen webseite, ADR-0424), die VM prüft genau diese Ausgabe, das Ziel ist eine eigenständige HTML-Datei
-# C794: dazu die Seitenstruktur (zenith.kaizen.seitenstruktur): seite (statisch) und seite_js (im Browser gebaut)
+# C794: dazu die Seitenstruktur (kaizen.seitenstruktur): seite (statisch) und seite_js (im Browser gebaut)
 RAHMEN_JOBZIELE = frozenset({"webseite", "seite", "seite_js"}) & _RAHMEN
-#: Ziele mit `nur_vm` (öffentlicher Chat, Owner 01.11.2026 14:5x: 'für den öffentlichen chat diese dinge auch freigeben sofern
-#: sie nicht die sicherheit von Zenith selbst gefährden'): nur die KAIZEN-VM und die Rahmen webseite und seite (C794); keine Rundreise über einen
+#: Ziele mit `nur_vm` (öffentlicher Chat, Owner 01.11.2026 14:5x: für den öffentlichen Chat freigeben, soweit es die
+#: Sicherheit des Wirts nicht gefährdet, sinngemäß): nur die KAIZEN-VM und die Rahmen webseite und seite (C794); keine Rundreise über einen
 #: Host-Interpreter (node, bash, powershell, bat, C, WSL), keine Ersatzziele
 #: Rechteprofil öffentlich, Teil 2 (01.11.2026 16:54): dazu Sprachziele, die der Kern nur als Text übersetzt
 #: (`compile_bitcode_to`, kein Host-Prozess) -- ohne Rundreise, die Prüfung ist die VM
@@ -232,8 +232,8 @@ class _Arbeiter:
         # Gegenlesen 02.11.2026 02:28: je Start eine frische Warteschlange -- das Ende-Zeichen des vorigen Prozesses gilt nie
         # für den neuen
         self.zeilen = queue.Queue()
-        # der Ordner über dem obersten Paketnamen, aus der eigenen Datei bestimmt (23.11.2026, „kaizen autark“): unter
-        # `zenith.kaizen` ohne Kern ist `zenith` ein Namensraum ohne `__file__`; im Kern findet der Arbeiter `zenith` wie bisher
+        # der Ordner über dem obersten Paketnamen, aus der eigenen Datei bestimmt (23.11.2026, „kaizen autark“): ist KAIZEN
+        # Unterpaket eines Namensraums ohne `__file__`, findet der Arbeiter das Elternpaket trotzdem
         quelle = str(Path(__file__).resolve().parents[__package__.count(".") + 1])
         self.job = _job_anlegen(speicher=ARBEITER_SPEICHER_BYTES)
         zusatz = ohne_fenster()
@@ -1037,7 +1037,7 @@ def _beleg_schreiben(pfad: Path, beleg: dict[str, Any]) -> None:
     text = json.dumps(beleg, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     pfad.write_bytes(pack_container(PART_TEXT, 1, zlib.compress(text, 9), klartext={
         "Titel": f"Programmierjob {beleg.get('name', '')}", "Zeit": beleg["zeit"],
-        "Ergebnis": str(beleg.get("urteil")), "Beschreibung": "Beleg eines KIZ-Programmierjobs (zenith.kaizen.programmierjob)"}))
+        "Ergebnis": str(beleg.get("urteil")), "Beschreibung": "Beleg eines KIZ-Programmierjobs (kaizen.programmierjob)"}))
 
 
 def beleg_lesen(pfad: Path | str) -> dict[str, Any]:
@@ -1423,7 +1423,7 @@ def _job(anfrage: dict[str, Any], *, ablage: Path | None = None, root: Path | st
     `anzeigen` ('disassemblierung' oder 'hex' -- ausdrücklicher Wunsch nach Lesbarem); `ausgabe` ('auto', 'zahlen', 'text':
     wie Skript- und EXE-Ziele drucken, `AUSGABE_ZIELE`); `titel` (nur Ziel `webseite`: Titel der Seite);
     `nur_vm: true` (öffentlicher Kanal: nur `NUR_VM_ZIELE`, keine Rundreise über einen Host-Interpreter, keine
-    Ersatzziele). `root` ist die ZENITH-Wurzel der
+    Ersatzziele). `root` ist die Wurzel des Wirts für die
     Bedarfserkennung. Liefert immer Daten, nie eine Ausnahme: `ok`, `phase` (wo es endete), `urteil`.
     Geht das Ziel nicht, endet der Job nie nur mit einem Fehler: `alternativen` (mit Rundreise) oder ein `bedarf`."""
     phase = "bauen"
@@ -1685,7 +1685,7 @@ def agent73_job(anfrage: dict[str, Any], *, ablage: Path | None = None, root: Pa
 
 def _agent73_job(anfrage: dict[str, Any], *, ablage: Path | None = None, root: Path | str | None = None,
                  ereignis: Any = None) -> dict[str, Any]:
-    """Programmierauftrag von Agent73 Kai Zenith (C780.2; AGENTS: erst ZENITH, dann Fremdmodell). Felder: `zweck`, `testfaelle`
+    """Programmierauftrag eines Agenten (C780.2; erst der eigene Entwurf, dann ein Modell). Felder: `zweck`, `testfaelle`
     (Pflicht), `ziel`, `name`, `alternative`, `anzeigen`, `schlagworte`, optional `vorschlag` (Instruktionsfolge eines Modells)
     und `herkunft` ({autor, modell}). Der Bitcode entsteht in dieser Reihenfolge: (1) `beispiel` aus dem Kern, (2) der eigene
     Entwurf des Kerns (`entwurf.entwerfen`, ohne Modell), (3) der Modellvorschlag -- nur als Instruktionsfolge, die der Kern

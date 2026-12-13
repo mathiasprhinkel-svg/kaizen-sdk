@@ -6,12 +6,12 @@ Art: erzeugt. Quelle sind die Tabellen der ISA (`isa_v5.py`, `isa_v6.py`), die S
 Grenzen der VM; die Beispiele sind beim Erzeugen gepackt und auf der VM ausgeführt. Derselbe Text kommt aus
 `kaizen isa --compact` und aus dem Werkzeug `isa_beschreiben` (Form `kompakt`); als Daten: Form `json`.
 
-Fingerabdruck der Tabelle (SHA-256): `d1ab4f6a456b428fa9490c73818ec6accd70bcd786420e103645da75f334a1c3`
+Fingerabdruck der Tabelle (SHA-256): `35f2c83a51a703d73bc6914bb799b16e09d495e572cefe81371713eff074388d`
 
 ```text
 KAIZEN -- Maschinensprache als Bitcode (Vertrag kaizen.ki/1, ISA v5 mit Escape-Erweiterung v6)
 
-MODELL: Stapelmaschine. Werte sind ganze Zahlen; gerechnet wird mit 64 Bit im Zweierkomplement mit Umlauf (Division zur Null gerundet, Division durch null ist ein Laufzeitfehler). Gleitkomma liegt als IEEE-754-Bitmuster in einer Zelle (ITOF/FTOI, F…-Befehle). Eingaben nur über IN (nächster Wert der Eingabeliste; ohne weiteren Wert Laufzeitfehler), Ausgaben nur über OUT (hängt an die Ausgabeliste an). Keine Datei-, Netz- oder Systembefehle. Jedes Programm braucht HALT. Datenparallel: TID ist die Thread-Nummer (VM: 0), INCNT die Zahl der Eingaben, INAT liest das gemeinsame Feld an einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT).
+MODELL: Stapelmaschine. Werte sind ganze Zahlen; gerechnet wird mit 64 Bit im Zweierkomplement mit Umlauf (Division zur Null gerundet, Division durch null ist ein Laufzeitfehler). Gleitkomma liegt als IEEE-754-Bitmuster in einer Zelle (ITOF/FTOI, F…-Befehle). Eingaben nur über IN (nächster Wert der Eingabeliste; ohne weiteren Wert Laufzeitfehler), Ausgaben nur über OUT (hängt an die Ausgabeliste an). Keine Datei-, Netz- oder Systembefehle. Jedes Programm braucht HALT. Datenparallel: TID ist die Thread-Nummer (VM: 0), INCNT die Zahl der Eingaben, INAT liest das gemeinsame Feld an einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT). HOSTCALL ruft eine Fremdfunktion des Wirts (Katalog kaizen.fremd/1, nur reine Funktionen): Stapel a1..an kennung -> ergebnis, die Kennung als PUSHI unmittelbar davor (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; Gleitkomma als Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler).
 SPEICHER: Zellen 0..65535; LOAD/STORE mit fester Adresse 0..255, LOADI/STOREI mit Adresse vom Stapel (STOREI nimmt zuerst die Adresse, dann den Wert); Heap (ALLOC/FREE) in 16384..32767; Aufruftiefe höchstens 4096; höchstens 65535 Instruktionen.
 SCHREIBWEISE: NAME oder NAME:operand[:operand], Operanden dezimal und nicht negativ (negative Zahl: PUSHI:n, NEG; größer als 255: aus PUSHI, MUL, ADD, SHL zusammensetzen). Sprungziele sind Instruktionsnummern ab 0; beim Kompilieren setzt eine Zeile 'name:' eine Marke und '@name' benutzt sie.
 KODIERUNG: Datei .kiz = Kopf 7 Bytes (0x4B, Teil 0x49, Version 5, CRC32 des Nutzteils, 4 Bytes, höchstwertiges zuerst) + Bitstrom: 16 Bit Instruktionszahl, dann je Instruktion Präfixcode + Operandenfelder, höchstwertiges Bit zuerst, am Ende mit Nullbits auf ein Byte gefüllt. Erweiterte Befehle: Escape 1111111 + 8 Bit Nummer. Den Bitstrom baut `kiz_kompilieren`; von Hand packen ist nicht nötig.
@@ -68,6 +68,7 @@ ERWEITERT (je 15 Bit, ohne Operanden)  Name=Nummer(nimmt>gibt)
   Feste Breiten (32/64 Bit): WRAP32=0x50(1>1) WRAP64=0x51(1>1) SEXT8=0x52(1>1) SEXT16=0x53(1>1) SEXT32=0x54(1>1) ZEXT32=0x55(1>1) SHRU32=0x56(2>1) ROL32=0x57(2>1) ROR32=0x58(2>1) DIVU32=0x59(2>1) MODU32=0x5A(2>1) LTU32=0x5B(2>1) GTU32=0x5C(2>1) CLZ32=0x5D(1>1) POPCNT32=0x5E(1>1)
   Gleitkomma einfacher Genauigkeit (f32): F32DEMOTE=0x60(1>1) F32PROMOTE=0x61(1>1)
   Datenparallel (Thread, Feld, Eingaben): TID=0x70(0>1) INAT=0x71(1>1) INCNT=0x72(0>1)
+  Wirt (Fremdfunktionen, Katalog kaizen.fremd/1): HOSTCALL=0x80(1>0)
 
 BEISPIELE (gepackt und auf der VM ausgeführt)
   6 mal 7 ausgeben: PUSHI:6 PUSHI:7 MUL OUT HALT

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Syntax-Hervorhebung der KAIZEN-IDE, ohne Wirt: Text -> Spans (zeile, spalte, laenge, klasse).
 
-Antwortform und Klassen wie der Vertrag `zenith.text.hervorhebung/1` (Zeile und Spalte ab 0 in Codepunkten, ein Span geht nie
-über ein Zeilenende, Spans überlappen nie), damit die Oberfläche am eigenen Programm und am ZENITH-Kern gleich zeichnet. Hier
+Antwortform und Klassen wie der Vertrag `SCHEMA` (Zeile und Spalte ab 0 in Codepunkten, ein Span geht nie
+über ein Zeilenende, Spans überlappen nie), damit die Oberfläche am eigenen Programm und am Wirtsprogramm gleich zeichnet. Hier
 stehen nur die Sprachen, die KAIZEN selbst zeigt: KAIZEN-Instruktionen, Python, JavaScript, C und Verwandte, HTML, CSS und die
 Skriptsprachen. Unbekannte Sprache heißt `text` ohne Span -- gezeigt wird dann Klartext.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-SCHEMA = "zenith.text.hervorhebung/1"
+SCHEMA = "kaizen.text.hervorhebung/1"
 MAX_BYTES = 1024 * 1024
 MAX_SPANS = 200_000
 

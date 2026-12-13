@@ -6,20 +6,20 @@ zusammenstellen/erstellen' -- 'Tower defense' -- 'Arkanoid Style aber im neuen F
 neues einfallen). Ein Eingabeformular das multitarget fähig ist. Etwas Plattform unabhängiges, ... paar einfache
 Beispiele'.
 
-Die Quellen sind Python-Teilmenge (`zenith.kaizen.struktur`); gebaut wird daraus gewöhnlicher KAIZEN-Bitcode.
+Die Quellen sind Python-Teilmenge (`kaizen.struktur`); gebaut wird daraus gewöhnlicher KAIZEN-Bitcode.
 """
 
-TTT_EXTENDED = r'''# Tic-Tac-Toe Extended -- 5 x 5, vier in einer Reihe. Du spielst X, ZENITH spielt O.
-# ZENITH bewertet jedes freie Feld über alle 28 Viererreihen: eigene Chancen, deine Drohungen, die Mitte.
+TTT_EXTENDED = r'''# Tic-Tac-Toe Extended -- 5 x 5, vier in einer Reihe. Du spielst X, die CPU spielt O.
+# Die CPU bewertet jedes freie Feld über alle 28 Viererreihen: eigene Chancen, deine Drohungen, die Mitte.
 # Modus konsole: die Modulebene läuft beim ersten Aufruf, danach runde() je eingegebener Zahl.
 
-BRETT = [0] * 25          # 0 frei, 1 X (du), 2 O (ZENITH)
+BRETT = [0] * 25          # 0 frei, 1 X (du), 2 O (CPU)
 LINIE = [0] * 112         # 28 Reihen zu je vier Feldern
 EIGEN = (1, 12, 150, 20000)       # Wert einer Reihe nur mit O: 0, 1, 2, 3 Steine
 GEGNER = (0, 10, 120, 8000)       # Wert einer Reihe nur mit X: blocken
-sieger = 0                # 0 läuft, 1 du, 2 ZENITH, 3 unentschieden
+sieger = 0                # 0 läuft, 1 du, 2 CPU, 3 unentschieden
 punkte_du = 0
-punkte_zenith = 0
+punkte_cpu = 0
 zuege = 0
 
 
@@ -76,7 +76,7 @@ def bewerten(feld):
     return wert * 10 + 4 - abs(zeile - 2) - abs(spalte - 2)
 
 
-def zenith_zieht():
+def cpu_zieht():
     bester = -1
     bestwert = -1
     for feld in range(25):
@@ -117,8 +117,8 @@ def brett_zeigen():
 def stand_zeigen():
     text("\nStand: du ")
     zahl(punkte_du)
-    text(", ZENITH ")
-    zahl(punkte_zenith)
+    text(", CPU ")
+    zahl(punkte_cpu)
     text("\n")
 
 
@@ -130,15 +130,15 @@ def neues_spiel():
 
 
 def ende_pruefen(stein):
-    global sieger, punkte_du, punkte_zenith
+    global sieger, punkte_du, punkte_cpu
     if gewonnen(stein):
         sieger = stein
         if stein == 1:
             punkte_du += 1
             text("Vier in einer Reihe -- du gewinnst!\n")
         else:
-            punkte_zenith += 1
-            text("Vier in einer Reihe -- ZENITH gewinnt.\n")
+            punkte_cpu += 1
+            text("Vier in einer Reihe -- die CPU gewinnt.\n")
         return 1
     if zuege == 25:
         sieger = 3
@@ -152,7 +152,7 @@ def runde():
     e = eingabe()
     if runde_nr() == 0:
         text("TIC-TAC-TOE EXTENDED -- 5 x 5, vier in einer Reihe gewinnen.\n")
-        text("Du spielst X, ZENITH spielt O. Feld 1-25 eingeben, 0 = neues Spiel, 99 = beenden.\n\n")
+        text("Du spielst X, die CPU spielt O. Feld 1-25 eingeben, 0 = neues Spiel, 99 = beenden.\n\n")
     elif e == 99:
         text("Danke fürs Spielen.")
         stand_zeigen()
@@ -172,10 +172,10 @@ def runde():
         BRETT[e - 1] = 1
         zuege += 1
         if not ende_pruefen(1):
-            feld = zenith_zieht()
+            feld = cpu_zieht()
             BRETT[feld] = 2
             zuege += 1
-            text("ZENITH setzt auf ")
+            text("CPU setzt auf ")
             zahl(feld + 1)
             text(".\n")
             ende_pruefen(2)
@@ -531,7 +531,7 @@ def runde():
     return 0
 '''
 
-KERN_BREAKOUT = r'''# Kern-Breakout -- Arkanoid im neuen Format. ZENITHs Kern in der Mitte, drei Ringe aus Steinen in den Farben der
+KERN_BREAKOUT = r'''# Kern-Breakout -- Arkanoid im neuen Format. Ein Kern in der Mitte, drei Ringe aus Steinen in den Farben der
 # Capabilities, der Schläger kreist außen auf seiner Umlaufbahn. Der Kern zieht den Ball leicht an: er fliegt Bögen.
 # Sind alle Steine weg, öffnet sich der Kern -- ein Treffer hinein bringt die nächste Stufe.
 # Alles in ganzen Zahlen: Lage in Hundertstelpixeln, Winkel in Zehntelgrad, Sinus als Näherung nach Bhaskara,

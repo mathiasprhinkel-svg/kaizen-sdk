@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """KAIZEN-eigener Bitstrom: Bits schreiben und lesen, höchstwertiges Bit zuerst.
 
-Eigene Fassung für den Betrieb ohne ZENITH (Owner 12.11.2026: im SDK geht keine Datei fremder Herkunft mit). Im
-ZENITH-Kern wählt `_basis.py` weiter die UDiSCo-Klassen; beide Fassungen liefern für jede Folge dieselben Bytes und
-lesen jeden Strom gleich (`tests/test_kaizen_ki_vertrag.py`).
+Eigene Fassung ohne fremde Abhängigkeit (Owner 12.11.2026: im SDK geht keine Datei fremder Herkunft mit); seit 23.11.2026
+benutzt `_basis.py` immer diese Fassung (`tests/test_kaizen_ki_vertrag.py`).
 
 Schnittstelle, wie die ISA-Kodierer sie benutzen: `BitWriter.write(wert, breite)`, `write_bit`, `finish`, `bit_length`;
 `BitReader(data, bit_length=None).read(breite)`, `read_bit`, `position`, `bit_length`.

@@ -10,8 +10,8 @@ zugewiesenen physischen Pool) -- bei einer virtuellen Maschine ohne
 Transistor-Zwang ist das die konsequentere Lösung als eine kuenstliche
 Obergrenze.
 
-Baugleich zum FREE/BUSY-Respezialisierungs-Prinzip von
-`zenith.vca.blocks.BlockPool` -- aber bewusst KEIN Import von dort:
+Baugleich zum FREE/BUSY-Respezialisierungs-Prinzip des VCA-Blockpools
+(`vca.blocks.BlockPool`) -- aber bewusst KEIN Import von dort:
 KAIZen und VCA bleiben unabhängige Module, dieselbe bewaehrte Form wird
 zweimal angewendet, nicht einmal gebaut und geteilt."""
 from __future__ import annotations

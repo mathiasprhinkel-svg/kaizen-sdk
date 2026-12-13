@@ -2,7 +2,7 @@
 """KAIZEN als interne Maschinensprache für KI-Systeme: der Vertrag `kaizen.ki/1`.
 
 Fünf Funktionen, jede nimmt ein JSON-fähiges Wörterbuch und liefert eines -- nie eine Ausnahme, nie Text außerhalb
-des Ergebnisses. Sie brauchen keinen Wirt (kein ZENITH), nur die Standardbibliothek:
+des Ergebnisses. Sie brauchen keinen Wirt, nur die Standardbibliothek:
 
 * `kompilieren` -- Instruktionsfolge -> KIZ-Bitcode (das Programm IST sein Bitcode);
 * `pruefen`     -- Container, Befehle, Sprungziele, Stapeltiefe, Erreichbarkeit, optional Z3;
@@ -14,7 +14,7 @@ Der Weg für einen Agenten: kompilieren -> prüfen -> ausführen (alle Testfäll
 lesbare Zwischenfassung; `bitcode_hex` ist die einzige Programmform zwischen den Aufrufen.
 
 Die Agentenschnittstelle (`agentenwerkzeuge`: JSON-Schema, stdio-Dienst) und die Kommandozeile (`kaizen ki …`) rufen
-genau diese Funktionen. Der ZENITH-Programmierjob (`programmierjob.job`) bleibt der Weg des Kerns mit Rundreise und Ablage.
+genau diese Funktionen. Der Programmierjob (`programmierjob.job`) bleibt der Weg mit Rundreise und Ablage.
 """
 from __future__ import annotations
 

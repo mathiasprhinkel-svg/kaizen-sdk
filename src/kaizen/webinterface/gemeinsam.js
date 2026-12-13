@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 /* C701 (ADR-0830): gemeinsame Helfer der eigenen Weboberfläche des KAIZEN-Moduls -- nur, was die Werkstatt-Box
    braucht, ohne Abhängigkeit von einer Studio-Datei. Wortgetreu aus
-   module/produktion/referenz/zenith/produktion/webinterface/gemeinsam.js übernommen (Teile-/Stand-/Ring-Helfer
-   entfernt, die KAIZEN nicht braucht; fetchMitTokenNachbesserung aus src/zenith/studio/app.js ergänzt, da die
+   der Weboberfläche des Moduls Produktion (gemeinsam.js) übernommen (Teile-/Stand-/Ring-Helfer
+   entfernt, die KAIZEN nicht braucht; fetchMitTokenNachbesserung aus dem Studio (app.js) ergänzt, da die
    Werkstatt ihren Token nicht vorab abfragt, sondern bei Bedarf nachbessert -- /v1/kaizen/werkstatt ist
    unconditioned tokenfrei, ein mitgeschicktes gültiges Token schaltet nur das Überschreiben gespeicherter
    Programme frei).
    Owner-Token nur nach den vier Kriterien (Owner 11.10. 21:0x): Ansehen und Ausführen sind tokenfrei; Speichern
    mit Überschreiben fragt das Token im eigenen Dialog ab. Keine Browser-Persistenz des Tokens. */
 'use strict';
+/* Kopf, in dem das Wirtsprogramm das Owner-Token erwartet (nur im Modus 'kern'; das eigene Programm kennt kein Token) */
+const TOKEN_KOPF = 'X-Owner-Token';
 
 const $ = (id) => document.getElementById(id);
 
@@ -66,7 +68,7 @@ async function tokenfreiListeLaden() {
     const r = await fetch('/v1/tokenfrei', { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
-    if (j && j.schema === 'zenith.tokenfrei/1' && j.pfade && typeof j.pfade === 'object') istTokenfrei.liste = j.pfade;
+    if (j && /\.tokenfrei\/1$/.test(String(j.schema)) && j.pfade && typeof j.pfade === 'object') istTokenfrei.liste = j.pfade;
     const version = String((j && j.version) || '').trim();
     setText('pw-kern', `Kern ${/^\d+\.\d+\.\d+/.test(version) ? 'v' + version : '(Version nicht gemeldet)'}`
       + `${j && j.commit ? ' · ' + j.commit : ''} · Stand ${j && j.zeit ? localDateTime(j.zeit) : '—'}`);
@@ -101,7 +103,7 @@ async function ownerTokenPruefen() {
   const gen = ++z.gen;
   if (!token) return ownerLedSetzen('aus', '');
   try {
-    const r = await fetch('/v1/governance/token/pruefen', { method: 'POST', headers: { 'X-Zenith-Owner-Token': token } });
+    const r = await fetch('/v1/governance/token/pruefen', { method: 'POST', headers: { [TOKEN_KOPF]: token } });
     if (gen !== z.gen) return z.zustand;
     if (r.status === 429) return ownerLedSetzen('aus', 'Prüfung zurückgestellt (Selbstschutz des Kerns), gleich noch einmal eintragen');
     const d = await r.json();
@@ -143,11 +145,11 @@ async function ownerAbfrageBestaetigen() {
   grund.textContent = ownerZustand().grund || 'Token nicht bestätigt';
   if ($('zx-token-eingabe')) { $('zx-token-eingabe').value = ''; $('zx-token-eingabe').focus(); }
 }
-/* Dieselbe Nachbesserung wie src/zenith/studio/app.js: ein 403 mit 'token' im Grund fragt das Token im Dialog ab
+/* Dieselbe Nachbesserung wie im Studio (app.js): ein 403 mit 'token' im Grund fragt das Token im Dialog ab
    und wiederholt den Aufruf -- ein bereits eingetragenes Token wird unconditioned mitgeschickt (die Werkstatt
    selbst entscheidet serverseitig, ob es etwas freischaltet). */
 async function fetchMitTokenNachbesserung(url, optionen, aktionstext) {
-  const einmal = (token) => fetch(url, { ...optionen, headers: { ...(optionen.headers || {}), ...(token ? { 'X-Zenith-Owner-Token': token } : {}) } });
+  const einmal = (token) => fetch(url, { ...optionen, headers: { ...(optionen.headers || {}), ...(token ? { [TOKEN_KOPF]: token } : {}) } });
   let r = await einmal(ownerTokenWert());
   if (r.status === 403) {
     let grund = '';
@@ -174,8 +176,8 @@ function ownerLedsAnbringen(wurzel) {
   ownerLedSetzen(ownerZustand().zustand, ownerZustand().grund);
 }
 
-/* Modus: antwortet GET /v1/kaizen/stand mit 'kaizen-ide', ist das hier das eigene Programm (kein Token, kein Wirt); sonst liefert der
-   ZENITH-Kern die Seite. Elemente mit data-nur erscheinen nur im passenden Modus. */
+/* Modus: antwortet GET /v1/kaizen/stand mit 'kaizen-ide', ist das hier das eigene Programm (kein Token, kein Wirt); sonst liefert das
+   Wirtsprogramm die Seite. Elemente mit data-nur erscheinen nur im passenden Modus. */
 function modusErmitteln() {
   if (modusErmitteln.zusage) return modusErmitteln.zusage;
   modusErmitteln.zusage = (async () => {

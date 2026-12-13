@@ -7,13 +7,13 @@ gehören dem Wirt. Der Sprachkern (ISA, Container, VM, Prüfer, Zielübersetzer)
 
 * ohne Registrierung gilt `StandardHost` -- nur Standardbibliothek, Ablage unter `<root>/.kaizen/storage`, keine
   Governance, keine Dienste;
-* ein Elternpaket kann einen Wirt anbieten: hat das Paket über KAIZEN (im Kern `zenith`) eine Fabrik `kaizen_wirt`,
-  registriert der Import des Pakets deren Wirt (`wirt_vom_elternpaket`) -- so bietet der ZENITH-Kern seinen Wirt an
-  (`zenith.kaizen_anbindung.ZenithHost`), ohne dass KAIZEN etwas aus dem Kern importiert;
+* ein Elternpaket kann einen Wirt anbieten: hat das Paket über KAIZEN eine Fabrik `kaizen_wirt`, registriert der
+  Import des Pakets deren Wirt (`wirt_vom_elternpaket`) -- so bietet ein Wirtsprogramm, das KAIZEN als Unterpaket
+  einbindet, seinen Wirt an, ohne dass KAIZEN etwas aus dem Wirtsprogramm importiert;
 * ein anderer Wirt (fremder Agent, lokales Modell, Testrahmen) leitet von `StandardHost` ab und ruft `registrieren`.
 
-Kein Modul des Pakets importiert `zenith.*` außer `zenith.kaizen` selbst (Owner 23.11.2026 02:1x: „kaizen autark“;
-Nachweis `tests/test_kaizen_autark.py` mit Kernsperre).
+Kein Modul des Pakets importiert etwas außerhalb von KAIZEN und der Standardbibliothek (Owner 23.11.2026 02:1x:
+„kaizen autark“; Nachweis `tests/test_kaizen_autark.py` mit Sperre des Wirtsprogramms).
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 VERTRAG = "kaizen.host/1"
-#: Fassung der Datensatzablage: JSON, zlib, KIZ-Teil T -- dieselbe Form wie die Ablage des ZENITH-Kerns
+#: Fassung der Datensatzablage: JSON, zlib, KIZ-Teil T -- dieselbe Form wie die Ablage des Wirtsprogramms
 DATENSATZ_FASSUNG = 1
 DATENSATZ_MAX = 256 * 1024 * 1024
 
@@ -36,7 +36,7 @@ class HostFehlt(RuntimeError):
 
 
 class StandardHost:
-    """Wirt ohne ZENITH: nur Standardbibliothek. Ableiten und einzelne Methoden ersetzen ist der vorgesehene Weg."""
+    """Wirt ohne Wirtsprogramm: nur Standardbibliothek. Ableiten und einzelne Methoden ersetzen ist der vorgesehene Weg."""
 
     kennung = "standard"
 
@@ -121,18 +121,18 @@ class StandardHost:
         return None
 
 
-#: benannte Dienste, die ein Wirt anbieten kann (ZENITH bietet alle an; ohne Wirt fehlen sie und die Funktion sagt das)
+#: benannte Dienste, die ein Wirt anbieten kann (ohne Wirt fehlen sie und die Funktion sagt das)
 DIENSTE = {
     "knoten_kiz": "KIZ-Programme und -Funktionen der Mesh-Knoten (Werkstatt-Befehl 'knoten')",
     "pruefbild": "Browser-Prüfbild für die Rundreise des Ziels seite_js",
     "code_aufgaben": "Kandidaten des Algorithmen-Pakets für die KAIZEN-Bibliothek",
-    "quellpfade": "kanonische Quellpfade der Modulprojekte für die ZENITH-Bibliothek",
+    "quellpfade": "kanonische Quellpfade der Modulprojekte für die Bibliothek des Wirts",
 }
 
 _host: StandardHost | None = None
 #: Standardwirt ohne Registrierung -- getrennt von `_host` gehalten (Kernfehler 13.11.2026, ZI-099 'Wirt: standard' im Kern):
-#: früher legte `aktuell()` den Standardwirt in `_host` ab; wer vor dem Ende von `zenith.kaizen/__init__` fragte, sperrte
-#: damit die Registrierung des ZENITH-Wirts (`if _host._host is None`) für den ganzen Prozess.
+#: früher legte `aktuell()` den Standardwirt in `_host` ab; wer vor dem Ende von `kaizen/__init__` fragte, sperrte
+#: damit die Registrierung des angebotenen Wirts (`if _host._host is None`) für den ganzen Prozess.
 _standard: StandardHost | None = None
 
 

@@ -6,7 +6,7 @@ diese Datei im Kern die UDiSCo-Klassen). Beide Fassungen schreiben für jede Fol
 gleich (`tests/test_kaizen_ki_vertrag.py`). `FormatError` fängt KAIZEN nur intern und meldet ihn als `KaizenDecodeError`.
 
 Die Messung von Laufzeiten ist eine Hostfunktion: `ablauf` fragt beim Aufruf den registrierten Wirt nach seinem
-Messdekorator (`host.StandardHost.messdekorator`; der ZENITH-Kern liefert `zenith.udisco.messzeiten.ablauf`). Ohne Wirt
+Messdekorator (`host.StandardHost.messdekorator`; ein Wirt kann seine eigene Messung liefern). Ohne Wirt
 läuft die Funktion unverändert.
 """
 from __future__ import annotations
@@ -15,8 +15,17 @@ from functools import wraps
 
 from ._bitstrom import BitReader, BitWriter, FormatError
 
-#: Herkunft der Bitklassen (früher "zenith.udisco" im Kern); seit 23.11.2026 immer die eigene Fassung
+#: Herkunft der Bitklassen; seit 23.11.2026 immer die eigene Fassung (`_bitstrom.py`)
 QUELLE = "eigen"
+
+
+def schema_gleich(wert: object, schema: str) -> bool:
+    """Gleicher Datenvertrag beim Lesen eines gespeicherten Datensatzes: Name und Fassung hinter dem Namensraum (dem Teil
+    vor dem ersten Punkt) stimmen überein. So liest jede Ausgabe des Pakets die Datensätze, die eine Ausgabe mit anderem
+    Namensraum geschrieben hat (eigenständiges Paket und Wirtsprogramm); geschrieben wird immer `schema`."""
+    if not isinstance(wert, str) or "." not in wert:
+        return False
+    return wert == schema or wert.partition(".")[2] == schema.partition(".")[2]
 
 
 def ablauf(stage, kind="compute", **optionen):

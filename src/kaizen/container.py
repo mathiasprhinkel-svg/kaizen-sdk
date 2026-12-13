@@ -45,7 +45,7 @@ MAGIC = 0x4B
 # noch den ISA-Teil; die Teil-Kennung bleibt im Kopf, damit spätere
 # Teile möglich sind, ohne das Format erneut zu brechen.
 PART_ISA = 0x49
-#: ADR-0471 (Owner 2026-09-27: 'signal und infromation kiz oder uds7 codiert'): der Datensatz des ZENITH-Wasserzeichens
+#: ADR-0471 (Owner 2026-09-27: 'signal und infromation kiz oder uds7 codiert'): der Datensatz eines Wasserzeichens
 #: -- kein Programm, deshalb ein eigener Teil; Programmleser verlangen PART_ISA und weisen ihn ab.
 PART_WZ = 0x57
 #: Owner 2026-09-27 ('kein json, schnelles uds7 oder kiz'): ein Textdokument (UTF-8, zlib-gepackt) -- etwa die

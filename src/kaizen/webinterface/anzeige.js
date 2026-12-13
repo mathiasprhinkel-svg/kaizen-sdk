@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
 /* KAIZEN-IDE: Text- und Binäranzeige -- Syntax-Hervorhebung (Zerlegung rechnet das Programm, POST /v1/text/hervorhebung), Hex-Ansicht,
-   Musterbild, Zielformat-Popup. Bis 25.11.2026 Teil des ZENITH-Studios (C701: eigenes Programm). */
+   Musterbild, Zielformat-Popup. Bis 25.11.2026 Teil des Studios (C701: eigenes Programm). */
 /* 0.5.457: der Ladezustand hängt am Element, nicht an einer `let` auf Modulebene -- `activateView()` läuft beim Start
    weit oben in dieser Datei (Aufruf per ?view=vca oder gemerktem Reiter), bevor eine `let` hier unten existiert;
    der Zugriff warf einen ReferenceError, und das Panel blieb bei „Beispiele werden geladen …“ stehen. */
@@ -38,7 +38,7 @@ async function hlKernSpans(text, sprache) {
     const r = await fetch('/v1/text/hervorhebung', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, sprache }) });
     if (!r.ok) return null;
     const d = await r.json();
-    return d && d.schema === 'zenith.text.hervorhebung/1' && Array.isArray(d.spans) ? d : null;
+    return d && /\.text\.hervorhebung\/1$/.test(String(d.schema)) && Array.isArray(d.spans) ? d : null;
   } catch (err) { return null; }
 }
 /* Spans -> je Zeile eine Liste [spalte, laenge, klasse]; ungültige Einträge entfallen */

@@ -1,6 +1,6 @@
 # KAIZEN — command reference
 
-KAIZEN has its **own** command line, separate from the ZENITH core.
+KAIZEN has its **own** command line, separate from that of any host program.
 
 A program is its bitcode: agents write `.kiz` directly. The plain-text form is only a way to check it via `asm`/`disasm`,
 not a writing path of its own.

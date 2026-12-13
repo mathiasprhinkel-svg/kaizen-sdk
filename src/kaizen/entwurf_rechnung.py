@@ -11,7 +11,7 @@ gewählt' (7 von 7 Proben). Hier: eine echte Suche über
   Primtest, ggT, kgV, Summe a..b).
 
 Jeder Kandidat hat eine Python-Referenz in der Semantik der VM (64 Bit, DIV zur Null, MOD mit dem Vorzeichen des
-Dividenden, zenith.kaizen.semantik) und seinen KIZ-Code. Gewählt wird unter den Kandidaten, die ALLE Testfälle erfüllen:
+Dividenden, kaizen.semantik) und seinen KIZ-Code. Gewählt wird unter den Kandidaten, die ALLE Testfälle erfüllen:
 zuerst die mit den meisten Treffern auf Wörter des Zwecks, dann der kleinste (Occam). Die Herkunft nennt Ausdruck, Zahl
 der passenden Kandidaten und die Wahlregel -- 'eindeutig' heißt nur: eindeutig unter diesen Regeln, nicht bewiesen. Den
 Beweis gegen die Testfälle führt danach `programmierjob.job()` auf der VM; ein falscher Entwurf wird dort rot, nie grün.
@@ -615,7 +615,7 @@ def entwerfen(zweck: str, faelle: list[dict[str, Any]], *, zeit_s: float = ZEIT_
                 "grund": f"Rechnung: zwei Testfälle passen zu zu vielen Programmen (gefunden {best[2]}) -- nenn mir "
                          "mindestens einen dritten Testfall"}
     gleich = [c for c in kandidaten if rang(c) == rang(best)]   # gleiches Verhalten an allen Proben (sonst oben gefragt)
-    herkunft = {"autor": "zenith-entwurf", "weg": "suche", "schablone": "rechnung", "art": best[4], "ausdruck": best[2],
+    herkunft = {"autor": "kaizen-entwurf", "weg": "suche", "schablone": "rechnung", "art": best[4], "ausdruck": best[2],
                 "bausteine": ["konstante", "min_max"] if best[4] == "ausdruck" else ["schleife"],
                 "passende_kandidaten": len(kandidaten), "gleichrangig": [c[2] for c in gleich],
                 "wahlregel": "alle Testfälle erfüllt; dann meiste Wörter des Zwecks; dann kleinste Form; gleichrangige "

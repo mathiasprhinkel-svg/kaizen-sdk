@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 'use strict';
-/* KAIZEN-IDE: BEISPIELE (Karten je Kategorie, öffnen, laden, Zielformat) und die Bibliothek aus ZENITH-Funktionen (optionaler Anschluss).
-   Bis 25.11.2026 Teil des ZENITH-Studios (C701: eigenes Programm). */
+/* KAIZEN-IDE: BEISPIELE (Karten je Kategorie, öffnen, laden, Zielformat) und die Bibliothek aus den Funktionen des Wirts (optionaler Anschluss).
+   Bis 25.11.2026 Teil des Studios (C701: eigenes Programm). */
 function vpElement(tag, klasse, text) {
   const el = document.createElement(tag);
   if (klasse) el.className = klasse;
@@ -16,9 +16,9 @@ async function kizBeispielInKonsole(b) {
 }
 function beispieleStand(bibliothek, anzahl) {
   const b = bibliothek || {};
-  const bib = b.zustand === 'OK' ? 'mit Bibliothek aus ZENITH-Funktionen'
-    : b.altbestand ? 'Bibliothek aus ZENITH-Funktionen: letzter gebauter Stand'
-      : 'ohne Bibliothek aus ZENITH-Funktionen (optional)';
+  const bib = b.zustand === 'OK' ? 'mit Bibliothek aus den Funktionen des Wirts'
+    : b.altbestand ? 'Bibliothek aus den Funktionen des Wirts: letzter gebauter Stand'
+      : 'ohne Bibliothek aus den Funktionen eines Wirts (optional)';
   const el = $('beispiele-stand');
   if (!el) return;
   el.textContent = `${anzahl} Programme · ${bib} · Stand ${localDateTime(new Date().toISOString())}`;
@@ -58,7 +58,7 @@ function vcaBeispielKarte(b) {
   ];
   if (b.eingaben && b.eingaben.length) zeilen.push(['Eingaben', b.eingaben.join(', ')]);
   if (b.takt_ms) zeilen.push(['Takt', `${b.takt_ms} ms je Bild`]);
-  if (b.verlauf) zeilen.push(['Verlauf', vbVerlaufText(b.verlauf)]);   // nur am ZENITH-Kern
+  if (b.verlauf) zeilen.push(['Verlauf', vbVerlaufText(b.verlauf)]);   // nur am Wirtsprogramm
   for (const [t, w] of zeilen) {
     const dt = document.createElement('dt'); dt.textContent = t;
     const dd = document.createElement('dd'); dd.textContent = w;
@@ -179,11 +179,13 @@ async function vcaBeispieleLaden() {
   } catch (err) { setText('beispiele-stand', `nicht geladen: ${err.message}`); }
   finally { clearTimeout(frist); vcaBeispieleLaden.laeuft = false; }
 }
-function zenithKibZeigen(d) {
+function wirtKibZeigen(d) {
   const liste = $('zkib-pakete');
   if (!liste) return;
   liste.textContent = '';
   const fehler = d && d.bau_fehler ? `Bau gescheitert um ${localDateTime(d.bau_fehler.zeit)}: ${d.bau_fehler.text}` : '';
+  const box = liste.closest('.panel');
+  if (box) box.hidden = !!(d && d.zustand === 'NICHT_ENTHALTEN');
   if (d && d.grund && !d.vorhanden) {
     setText('zkib-zeile', 'nicht angeschlossen');
     setText('zkib-summe', d.grund);
@@ -192,8 +194,8 @@ function zenithKibZeigen(d) {
   }
   if (!d || !d.vorhanden) {
     setText('zkib-zeile', fehler || 'wird gebaut …');
-    setText('zkib-summe', fehler ? 'Der Index der Bibliothek fehlt; der Kern baut ihn erst nach einer Pause oder einer Änderung der Quelle neu.'
-      : 'Der Index der Bibliothek fehlt noch; der Kern liest gerade ganz src/zenith.');
+    setText('zkib-summe', fehler ? 'Der Index der Bibliothek fehlt; der Wirt baut ihn erst nach einer Pause oder einer Änderung der Quelle neu.'
+      : 'Der Index der Bibliothek fehlt noch; der Wirt liest gerade seinen ganzen Quellbaum.');
     setText('zkib-gruende', '');
     return;
   }
@@ -225,16 +227,16 @@ function zenithKibZeigen(d) {
   // die Zeilen stehen in der Box einzeilig (ohne inneren Scrollbereich), der volle Satz im Titel
   for (const id of ['zkib-summe', 'zkib-gruende']) if ($(id)) $(id).title = $(id).textContent;
 }
-async function zenithKibLaden() {
-  const z = zenithKibLaden.z || (zenithKibLaden.z = { laeuft: false, versuche: 0 });
+async function wirtKibLaden() {
+  const z = wirtKibLaden.z || (wirtKibLaden.z = { laeuft: false, versuche: 0 });
   if (z.laeuft || !$('zkib-pakete')) return;
   z.laeuft = true;
   try {
-    const r = await fetch('/v1/kaizen/zenith-bibliothek');
+    const r = await fetch('/v1/kaizen/wirt-bibliothek');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
-    zenithKibZeigen(d);
-    if (d.baut && z.versuche < 12) { z.versuche += 1; setTimeout(zenithKibLaden, 5000); } else if (!d.baut) z.versuche = 0;
+    wirtKibZeigen(d);
+    if (d.baut && z.versuche < 12) { z.versuche += 1; setTimeout(wirtKibLaden, 5000); } else if (!d.baut) z.versuche = 0;
   } catch (err) {
     setText('zkib-zeile', `Nicht geladen: ${String((err && err.message) || err)}`);
   } finally {

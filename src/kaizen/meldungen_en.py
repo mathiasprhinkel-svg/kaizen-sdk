@@ -45,6 +45,20 @@ VORLAGEN: dict[str, str] = {
     "nicht prüfbar: Schrittbudget {} reicht nicht für Schranke 1": "not checkable: step budget {} is not enough for bound 1",
     "ungeprüft: Divisor an Stelle {} hängt an nicht nachgebildeten Werten ({})":
         "unchecked: divisor at position {} depends on values that are not modelled ({})",
+    "Abbruch bei ungültiger Eingabe an Stelle {} erreichbar (absichtlich, markiert)":
+        "abort on invalid input reachable at position {} (intentional, marked)",
+    "HOSTCALL an Stelle {}: Kennung nicht konstant (davor kein PUSHI)":
+        "HOSTCALL at position {}: the id is not a constant (no PUSHI before it)",
+    "HOSTCALL an Stelle {}: ein Sprung führt direkt darauf, die Kennung ist nicht sicher konstant":
+        "HOSTCALL at position {}: a jump leads straight to it, the id is not safely constant",
+    "HOSTCALL an Stelle {}: das Programm hat CALLI, die Kennung ist nicht sicher konstant":
+        "HOSTCALL at position {}: the program has CALLI, the id is not safely constant",
+    "HOSTCALL an Stelle {}: Kennung {} steht nicht im Katalog kaizen.fremd/1":
+        "HOSTCALL at position {}: id {} is not in the catalogue kaizen.fremd/1",
+    "HOSTCALL an Stelle {}: Fähigkeit {} nicht erlaubt (nur rein)":
+        "HOSTCALL at position {}: capability {} not allowed (only pure)",
+    "{} HOSTCALL mit konstanter Kennung aus kaizen.fremd/1: {}":
+        "{} HOSTCALL with a constant id from kaizen.fremd/1: {}",
     "kein durch null teilender Pfad bis Schranke {} gefunden ({} Pfadstücke dort abgeschnitten{})":
         "no path dividing by zero found up to bound {} ({} path pieces cut off there{})",
     "; Schrittbudget {} reichte nicht für mehr": "; step budget {} was not enough for more",
@@ -91,10 +105,19 @@ VORLAGEN: dict[str, str] = {
     "kein Heap, keine Register":
         "overflow from |x| >= 2^63; one program per thread with a fixed state ({} stack values, {} cells, {} outputs, {} steps); "
         "no heap, no registers",
+    "Überlauf ab |x| >= 2^63; ein Programm je Thread mit festem Zustand ({} Stapelwerte, {} Zellen, {} Ausgaben, {} Schritte); "
+    "kein Heap, keine Register; HOSTCALL: Gerätefunktionen mit der Fehlerschranke des CUDA-Handbuchs (nicht gemessen)":
+        "overflow from |x| >= 2^63; one program per thread with a fixed state ({} stack values, {} cells, {} outputs, {} steps); "
+        "no heap, no registers; HOSTCALL: device functions with the error bound of the CUDA guide (not measured)",
     "Heap": "heap",
     "Register": "registers",
     # targets, shell_targets: Angaben je Ziel
     "Überlauf ab |x| >= 2^63": "overflow from |x| >= 2^63",
+    "Überlauf ab |x| >= 2^63; {}": "overflow from |x| >= 2^63; {}",
+    "HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1)":
+        "HOSTCALL: maths library of the target, up to 1 ULP off the VM (catalogue kaizen.fremd/1)",
+    "Überlauf ab |x| >= 2^63; HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1)":
+        "overflow from |x| >= 2^63; HOSTCALL: maths library of the target, up to 1 ULP off the VM (catalogue kaizen.fremd/1)",
     "Ausgaben sind die Zeichen einer Seite (Sandbox ohne Skripte)": "outputs are the characters of a page (sandbox without scripts)",
     "Seitenstruktur: das Programm gibt einen Strukturstrom aus, der Konverter macht statisches HTML":
         "page structure: the program emits a structure stream, the converter turns it into static HTML",
@@ -120,6 +143,12 @@ VORLAGEN: dict[str, str] = {
     "(mit Heap {}), {} Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096":
         "overflow from |x| >= 2^63; `IN` reads from Serial and blocks until a number arrives; memory for microcontrollers: {} cells "
         "(with heap {}), {} stack values, calls and outputs (selectable) instead of 65536 and 4096",
+    "Überlauf ab |x| >= 2^63; `IN` liest von Serial und blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: {} Zellen "
+    "(mit Heap {}), {} Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096; HOSTCALL: libm des Boards, ohne "
+    "Toleranzzusage (AVR: double hat 32 Bit)":
+        "overflow from |x| >= 2^63; `IN` reads from Serial and blocks until a number arrives; memory for microcontrollers: {} cells "
+        "(with heap {}), {} stack values, calls and outputs (selectable) instead of 65536 and 4096; HOSTCALL: libm of the board, "
+        "without a tolerance promise (AVR: double has 32 bits)",
     "arduino target: {} muss zwischen {} und {} liegen": "arduino target: {} must be between {} and {}",
     "arduino target: Groessenangabe im C-Kern nicht gefunden": "arduino target: size constant not found in the C core",
     "Eingaben als Argumente, Ausgabe zeilenweise (wie python_skript)": "inputs as arguments, output line by line (like python_skript)",

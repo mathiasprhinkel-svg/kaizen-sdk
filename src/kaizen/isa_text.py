@@ -27,7 +27,8 @@ from .verifier import BASE_STACK_EFFECT
 #: die erweiterten Befehle sind in `isa_v6.EXT_OPCODES` nach dem oberen Halbbyte ihres Codes gruppiert (0x00-0x0F, 0x10-0x1F …)
 EXT_GRUPPEN = {0x0: "Stapel und Aufrufe (erweitert)", 0x1: "Ganzzahl (erweitert, 64 Bit)", 0x2: "Gleitkomma (double)",
                0x3: "Heap und Speicherblöcke", 0x4: "Byte-Zugriff", 0x5: "Feste Breiten (32/64 Bit)",
-               0x6: "Gleitkomma einfacher Genauigkeit (f32)", 0x7: "Datenparallel (Thread, Feld, Eingaben)"}
+               0x6: "Gleitkomma einfacher Genauigkeit (f32)", 0x7: "Datenparallel (Thread, Feld, Eingaben)",
+               0x8: "Wirt (Fremdfunktionen, Katalog kaizen.fremd/1)"}
 
 #: Bedeutung der Grundbefehle mit Operand (die übrigen stehen in `bitcode._EXPLAIN`)
 _MIT_OPERAND = {
@@ -40,7 +41,8 @@ _MIT_OPERAND = {
 #: dieselben Gruppen und Bedeutungen auf Englisch (`kompakt("en")`, Kommandozeile `kaizen isa --compact`)
 EXT_GRUPPEN_EN = {0x0: "stack and calls (extended)", 0x1: "integer (extended, 64 bit)", 0x2: "floating point (double)",
                   0x3: "heap and memory blocks", 0x4: "byte access", 0x5: "fixed widths (32/64 bit)",
-                  0x6: "single-precision floating point (f32)", 0x7: "data parallel (thread, field, inputs)"}
+                  0x6: "single-precision floating point (f32)", 0x7: "data parallel (thread, field, inputs)",
+                  0x8: "host (foreign functions, catalogue kaizen.fremd/1)"}
 _MIT_OPERAND_EN = {
     "PUSHI": "push constant n", "LOAD": "push memory[n]", "STORE": "top to memory[n]",
     "JMP": "jump to instruction n", "JZ": "jump to n if top == 0", "JNZ": "jump to n if top != 0",
@@ -149,7 +151,10 @@ def kompakt(sprache: str = "de") -> str:
         "in einer Zelle (ITOF/FTOI, F…-Befehle). Eingaben nur über IN (nächster Wert der Eingabeliste; ohne weiteren Wert Laufzeitfehler), Ausgaben nur "
         "über OUT (hängt an die Ausgabeliste an). Keine Datei-, Netz- oder Systembefehle. Jedes Programm braucht HALT. "
         "Datenparallel: TID ist die Thread-Nummer (VM: 0), INCNT die Zahl der Eingaben, INAT liest das gemeinsame Feld an "
-        "einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT).",
+        "einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT). "
+        "HOSTCALL ruft eine Fremdfunktion des Wirts (Katalog kaizen.fremd/1, nur reine Funktionen): Stapel a1..an kennung -> "
+        "ergebnis, die Kennung als PUSHI unmittelbar davor (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; Gleitkomma als "
+        "Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler).",
         f"SPEICHER: Zellen 0..{g['speicherzellen'] - 1}; LOAD/STORE mit fester Adresse 0..{g['operand_hoechstens']['LOAD'][0]}, "
         f"LOADI/STOREI mit Adresse vom Stapel (STOREI nimmt zuerst die Adresse, dann den Wert); Heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; Aufruftiefe höchstens {g['aufruftiefe']}; höchstens {g['instruktionen_hoechstens']} Instruktionen.",
@@ -195,7 +200,9 @@ def _kompakt_en() -> str:
         "if there is none), output only via OUT (appends to the output list). No file, network or system instructions. Every "
         "program needs HALT. Data parallel: TID is the thread number (VM: 0), INCNT the number of inputs, INAT reads the shared "
         "field at a position (VM: the input list; in the CUDA target the whole input field of all threads, row t starts at "
-        "TID*INCNT).",
+        "TID*INCNT). HOSTCALL calls a foreign function of the host (catalogue kaizen.fremd/1, pure functions only): stack "
+        "a1..an id -> result, the id as a PUSHI right before it (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; floating "
+        "point as bit pattern; NaN from non-NaN or infinity from finite arguments is a runtime error).",
         f"MEMORY: cells 0..{g['speicherzellen'] - 1}; LOAD/STORE with a fixed address 0..{g['operand_hoechstens']['LOAD'][0]}, "
         "LOADI/STOREI with the address from the stack (STOREI takes the address first, then the value); heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; call depth at most {g['aufruftiefe']}; at most {g['instruktionen_hoechstens']} instructions.",

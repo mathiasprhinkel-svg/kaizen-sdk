@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Ein KAIZEN-Programm aufgeschlüsselt: Klartext-Tabelle und KIZ-Binär, wie es in der Datei steht.
 
-Owner 2026-09-27: 'in der KIZ Werkstatt extra box für die klartext programmausgabe und ein weiteres kleines für das
-kiz binary so wie es in der Datei landet bzw wie zenith damit direkt arbeitet, anzuzeigen' -- 'das klartext kiz
-übersichtlich tabellarisch in spalten unterteilt anzeigen'.
+Owner 2026-09-27: in der KIZ-Werkstatt eine eigene Box für die Klartext-Programmausgabe und eine kleine für das
+KIZ-Binär so, wie es in der Datei steht und wie das System direkt damit arbeitet; den Klartext übersichtlich tabellarisch
+in Spalten (sinngemäß).
 
 Der ISA-v5-Bitstrom (`isa_v5.encode_program_v5`): 16 Bit Befehlszahl, dann je Befehl der präfixfreie Opcode
 (3, 5 oder 7 Bit) und seine Operanden mit fester Breite. Im `.kiz` steht davor der 7-Byte-Kopf (Magic, Teil,
@@ -66,7 +66,7 @@ def aufschluesseln(programm: list[str]) -> dict[str, Any]:
                   {"name": "Version", "von": 2, "bis": 2}, {"name": "CRC32", "von": 3, "bis": 6},
                   {"name": "Befehlszahl", "von": 7, "bis": 8},
                   {"name": "Befehle", "von": 9, "bis": HEADER_BYTES + nutz_bytes - 1}]
-    return {"schema": "zenith.kaizen.aufschluesselung/1", "befehle": len(zeilen), "zeilen": zeilen,
+    return {"schema": "kaizen.aufschluesselung/1", "befehle": len(zeilen), "zeilen": zeilen,
             "bits": bit, "padding_bits": nutz_bytes * 8 - bit, "kiz_bytes": len(kiz), "kiz_hex": kiz.hex(),
             "abschnitte": abschnitte}
 

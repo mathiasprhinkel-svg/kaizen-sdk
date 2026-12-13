@@ -133,7 +133,7 @@ def run_v2(instructions: list[str], *, max_steps: int = DEFAULT_MAX_STEPS) -> in
 # -- KAIZen v0.3: Speicherzellen/Register-Interpreter (ADR-0104) -------------
 #
 # `run_v3` hält einen eigenen `RegisterPool` (FREE/BUSY, siehe
-# `zenith.kaizen.registers`) und bildet logische Slot-Nummern (aus dem
+# `kaizen.registers`) und bildet logische Slot-Nummern (aus dem
 # Instruktionstext, z. B. "RALLOC:0:1") auf reale, dynamisch respezia-
 # lisierte physische Register ab -- die ISA-Ebene (isa.py) kennt den Pool
 # selbst nicht, nur die rohen Slot-/Breiten-Bits.

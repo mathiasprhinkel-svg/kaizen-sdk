@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """C750 Teil 3: Bedarfserkennung für KIZ-Werkzeuge -- erkennen, wenn ein Werkzeug fehlt oder im Kontext helfen würde.
 
-Owner 29.10.2026: „Ja zenith soll erkennen wenn ein Werkzeug fehlt oder ob eins im Kontext
-hilfreich sein könnte“. Keine Heuristik ohne Regel -- es gibt genau zwei, beide benannt und prüfbar:
+Owner 29.10.2026: erkennen, wenn ein Werkzeug fehlt oder eins im Kontext hilfreich sein könnte (sinngemäß). Keine Heuristik ohne Regel -- es gibt genau zwei, beide benannt und prüfbar:
 
 **Regel FEHLT** (`fehlt_pruefen`): Ein Auftrag bringt einen Zweck und Testfälle mit. Besteht kein vorhandenes Werkzeug
 (Kandidat oder eigen) alle Testfälle (`werkzeuge.suchen`), ist das ein Bedarf ``werkzeugbedarf.fehlt`` mit Zweck,
@@ -11,8 +10,8 @@ wiederverwendet).
 
 **Regel HILFREICH** (`rechnung_melden`): Wer eine Rechnung selbst ausführt (etwa Agent73 im Auftrag), meldet ihre Art
 -- einen Namen aus Kleinbuchstaben, Ziffern und ``_``; *gleiche Art heißt gleicher Name*, sonst nichts. Erreicht die Zahl
-der Meldungen einer Art die Schwelle (`SCHWELLE_HILFREICH`, Vorgabe 3; einstellbar über ``config/zenith.json`` →
-``kiz_werkzeuge.schwelle_hilfreich`` oder den Aufrufparameter) und trägt kein vorhandenes Werkzeug diese Art als Namen
+der Meldungen einer Art die Schwelle (`SCHWELLE_HILFREICH`, Vorgabe 3; einstellbar über die Einstellungsdatei des
+Wirts (`EINSTELLUNGEN`) → ``kiz_werkzeuge.schwelle_hilfreich`` oder den Aufrufparameter) und trägt kein vorhandenes Werkzeug diese Art als Namen
 oder Schlagwort, entsteht ``werkzeugbedarf.hilfreich`` mit Begründung und den Belegstellen der Meldungen.
 
 Je Art bzw. Zweck steht höchstens ein offener Vorschlag. Ein Vorschlag wird „gebaut“, wenn danach ein Werkzeug den
@@ -41,8 +40,11 @@ from pathlib import Path
 from typing import Any
 
 from . import werkzeuge as W
+from ._basis import schema_gleich
 
-SCHEMA = "zenith.kiz-werkzeugbedarf/1"
+SCHEMA = "kaizen.kiz-werkzeugbedarf/1"
+#: Einstellungsdatei des Wirts unter der Wurzel (Abschnitt `kiz_werkzeuge`); fehlt sie, gilt die Vorgabe
+EINSTELLUNGEN = Path("config") / "kaizen.json"
 DATEI = "bedarf.kiz"
 #: Regel HILFREICH: so viele gleichartige Rechnungen, bis ein Werkzeug vorgeschlagen wird (einstellbar, mindestens 2)
 SCHWELLE_HILFREICH = 3
@@ -68,7 +70,7 @@ def _laden(root: str | Path) -> dict[str, Any]:
     pfad = _pfad(root)
     if json_ablage.vorhanden(pfad):
         satz = json_ablage.lesen(pfad)
-        if isinstance(satz, dict) and satz.get("schema") == SCHEMA:
+        if isinstance(satz, dict) and schema_gleich(satz.get("schema"), SCHEMA):
             return satz
     return {"schema": SCHEMA, "vorschlaege": [], "meldungen": {},
             "zaehler": {"erkannt": 0, "gebaut": 0, "wiederverwendet": 0}}
@@ -90,11 +92,11 @@ def _jetzt() -> str:
 
 
 def schwelle(root: str | Path, gewuenscht: int | None = None) -> int:
-    """Die Schwelle der Regel HILFREICH: Parameter vor ``config/zenith.json`` vor der Vorgabe; immer 2..1000."""
+    """Die Schwelle der Regel HILFREICH: Parameter vor `EINSTELLUNGEN` vor der Vorgabe; immer 2..1000."""
     wert: Any = gewuenscht
     if wert is None:
         try:
-            konfig = json.loads((Path(root) / "config" / "zenith.json").read_text(encoding="utf-8"))
+            konfig = json.loads((Path(root) / EINSTELLUNGEN).read_text(encoding="utf-8"))
             wert = ((konfig.get("kiz_werkzeuge") or {}).get("schwelle_hilfreich"))
         except (OSError, ValueError, AttributeError):
             wert = None

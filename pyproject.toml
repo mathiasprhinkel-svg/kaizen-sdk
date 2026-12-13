@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kaizen-sdk"
-version = "0.4.0"
+version = "0.5.0"
 description = "KAIZEN: Maschinensprache als Bitcode fuer KI-Systeme -- VM, Pruefer, Zieluebersetzer, Werkzeugdienst"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -39,4 +39,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-kaizen = ["webinterface/*.html", "webinterface/*.css", "webinterface/*.js", "webinterface/*.svg", "nativ/*.dll", "nativ/*.so"]
+kaizen = ["fremd.kiz", "webinterface/*.html", "webinterface/*.css", "webinterface/*.js", "webinterface/*.svg", "nativ/*.dll", "nativ/*.so"]

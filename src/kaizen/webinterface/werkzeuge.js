@@ -214,7 +214,7 @@ async function kizWzFreigeben(w) {
   try {
     const r = await fetch('/v1/kiz/werkzeuge/freigeben', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Zenith-Owner-Token': token },
+      headers: { 'Content-Type': 'application/json', [TOKEN_KOPF]: token },
       body: JSON.stringify({ sha256: w.sha256 }),
     });
     const d = await r.json().catch(() => ({}));

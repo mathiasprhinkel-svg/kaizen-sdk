@@ -1,6 +1,6 @@
 # KAIZEN — Befehlsreferenz
 
-KAIZEN hat eine **eigene** Befehlszeile, getrennt von der des ZENITH-Kerns.
+KAIZEN hat eine **eigene** Befehlszeile, getrennt von der eines Wirtsprogramms.
 
 Seit ADR-0284 ist ein Programm sein Bitcode: Agenten schreiben direkt `.kiz` (es gibt kein `.kis`, kein `pack`
 und kein `compile`). Die Klartextform ist nur ein Kontrollweg über `asm`/`disasm`, kein eigener Schreibweg.

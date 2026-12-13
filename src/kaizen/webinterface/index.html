@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="basis.css">
   <link rel="stylesheet" href="kaizen.css">
 </head>
-<!-- Die KAIZEN-IDE: eigenes Programm (`kaizen ide`), eigene Adresse, kein Wirt nötig. Dieselbe Seite liefert der ZENITH-Kern unter
+<!-- Die KAIZEN-IDE: eigenes Programm (`kaizen ide`), eigene Adresse, kein Wirt nötig. Dieselbe Seite liefert ein Wirtsprogramm unter
      /kaizen/ aus; was es nur dort gibt (Owner-Token, Freigaben, Weg ins Studio), trägt data-nur="kern" und bleibt sonst verborgen, was es
      nur im eigenen Programm gibt, trägt data-nur="programm" (gemeinsam.js fragt GET /v1/kaizen/stand). -->
 <body data-owner-zustand="aus" data-modus="">
@@ -29,7 +29,7 @@
     <label class="pw-token" for="gov-token" data-nur="kern" hidden><span class="led-dot led-owner pw-token-led" id="pw-token-led" role="img"
       aria-label="Owner-Token nicht eingetragen" title="Owner-Token nicht eingetragen"></span>Owner-Token
       <input id="gov-token" type="password" autocomplete="off" spellcheck="false" placeholder="nur zum Überschreiben gespeicherter Programme"></label>
-    <a class="pw-studio-link" href="/?view=vca" data-nur="kern" hidden title="Zurück ins ZENITH Studio">Studio</a>
+    <a class="pw-studio-link" href="/?view=vca" data-nur="kern" hidden title="Zurück ins Studio">Studio</a>
     <button type="button" id="kz-beenden" data-nur="programm" hidden title="Das Programm KAIZEN-IDE beenden">Beenden</button>
   </header>
 
@@ -93,8 +93,8 @@
         <h2><i class="hi" aria-hidden="true">💾</i>GESPEICHERTE PROGRAMME <span class="note" id="ablage-stand">wird geladen …</span></h2>
         <div class="kz-fuell" id="ablage-liste" data-blaettern=".kz-eintrag"></div>
       </article>
-      <article class="panel" data-panel-id="zenith-kib">
-        <h2><i class="hi" aria-hidden="true">📚</i>BIBLIOTHEK AUS ZENITH-FUNKTIONEN <span class="note" id="zkib-zeile">wird geladen …</span></h2>
+      <article class="panel" data-panel-id="wirt-kib">
+        <h2><i class="hi" aria-hidden="true">📚</i>BIBLIOTHEK DES WIRTS <span class="note" id="zkib-zeile">wird geladen …</span></h2>
         <p class="note" id="zkib-summe"></p>
         <div class="kz-fuell zkib-liste" id="zkib-pakete" role="list" aria-label="Einträge je Paket" data-blaettern=".zkib-zeile"></div>
         <p class="note" id="zkib-gruende"></p>
@@ -126,7 +126,7 @@
           </div>
         </div>
         <div class="kiz-wz-ergebnis" id="kiz-wz-ergebnis" role="status" hidden></div>
-        <p class="note" id="kiz-wz-hinweis">Kandidaten sind nutzbar, ihre Ergebnisse tragen „ungeprüftes Eigenwerkzeug“. Freigaben gibt es nur am ZENITH-Kern (Owner-Token).</p>
+        <p class="note" id="kiz-wz-hinweis">Kandidaten sind nutzbar, ihre Ergebnisse tragen „ungeprüftes Eigenwerkzeug“. Freigaben gibt es nur am Wirtsprogramm (Owner-Token).</p>
       </article>
     </section>
 
@@ -192,7 +192,7 @@
       </div>
     </div>
   </div>
-  <!-- Nur am ZENITH-Kern: das Token wird erst abgefragt, wenn der Kern es für einen Schritt verlangt -->
+  <!-- Nur am Wirtsprogramm: das Token wird erst abgefragt, wenn der Kern es für einen Schritt verlangt -->
   <div id="zx-token" class="kz-modal zx-fade" hidden>
     <div class="kz-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="zx-token-title">
       <h3 id="zx-token-title">Owner-Freigabe</h3>

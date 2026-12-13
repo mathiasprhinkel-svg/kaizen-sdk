@@ -14,7 +14,7 @@ die VM):
   was ein Programm ausgibt, kann nichts ausführen.
 * `spiel` -- das Programm ist die Spiellogik und läuft je Takt einmal. Der
   Rahmen liest die Tastatur, zeichnet das Raster und reicht den Zustand in den
-  nächsten Takt weiter. Das Protokoll steht in `zenith.kaizen.beispiele`.
+  nächsten Takt weiter. Das Protokoll steht in `kaizen.beispiele`.
 
 Beide Seiten sind eigenständige Dateien ohne CDN und ohne Netz.
 """
@@ -698,7 +698,7 @@ if __name__ == "__main__":
 
 
 def _strukturstrom(bitcode: bytes, eingaben: tuple[int, ...] = ()) -> list[int]:
-    """Der Strukturstrom des Programms auf der VM (C794, `zenith.kaizen.seitenstruktur`): `seite` ohne Eingaben, `seite_js`
+    """Der Strukturstrom des Programms auf der VM (C794, `kaizen.seitenstruktur`): `seite` ohne Eingaben, `seite_js`
     mit dem Start (Aktion 0, Zustand 0)."""
     from .werkstatt import MAX_SCHRITTE, ausfuehren
 

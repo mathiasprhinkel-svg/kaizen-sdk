@@ -5,11 +5,10 @@ für Menschen lesbar. v0.1 ist bewusst eine geradlinige (kontrollfluss-
 freie) Rechenkern-ISA mit 6 Instruktionen; wird schrittweise erweitert
 (Owner: "den ersten kleinen teil anlegen und stetig weiter aufbauen").
 
-Kein `ADR`-pflichtiger Kernbestandteil von ZENITH selbst -- eigenstaendiges,
-neu angelegtes Modul, dokumentiert in ADR-0085 mit demselben Umfang wie
-jede andere reale Änderung (Tests, Version, Docs)."""
+Eigenständiges Modul mit eigener Version, dokumentiert in ADR-0085 mit
+demselben Umfang wie jede andere reale Änderung (Tests, Version, Docs)."""
 #: Modulversion; Quelle ist `module/kaizen/modul.kiz` (Gleichheit prüft `tests/test_kaizen_ki_vertrag.py`)
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .isa import (
     INSTRUCTIONS,
@@ -195,9 +194,9 @@ __all__ = [
 ]
 
 
-# Hostschnittstelle (`host.py`, Vertrag kaizen.host/1): bietet das Elternpaket einen Wirt an (im ZENITH-Kern
-# `zenith.kaizen_wirt`), gilt dieser; sonst bleibt der Standardwirt, bis ein Wirt `host.registrieren` ruft. KAIZEN
-# importiert dafür nichts aus dem Kern (Owner 23.11.2026 02:1x: „kaizen autark“).
+# Hostschnittstelle (`host.py`, Vertrag kaizen.host/1): bietet das Elternpaket einen Wirt an (Fabrik `kaizen_wirt`),
+# gilt dieser; sonst bleibt der Standardwirt, bis ein Wirt `host.registrieren` ruft. KAIZEN importiert dafür nichts
+# aus dem Wirtsprogramm (Owner 23.11.2026 02:1x: „kaizen autark“).
 from . import host as _host
 
 _host.wirt_vom_elternpaket(__name__)

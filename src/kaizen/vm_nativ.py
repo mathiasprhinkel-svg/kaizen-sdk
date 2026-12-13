@@ -148,5 +148,5 @@ def _i64(wert: int) -> int:
 
 __all__ = ["ABI", "FEHLERNAMEN", "Lauf", "NativeVm", "QUELLE", "bauen", "bibliotheksname", "mitgeliefert", "uebersetzer"]
 
-if __name__ == "__main__":  # pragma: no cover -- Bau von Hand: python -m zenith.kaizen.vm_nativ <ordner>
+if __name__ == "__main__":  # pragma: no cover -- Bau von Hand: python -m kaizen.vm_nativ <ordner>
     print(bauen(Path(sys.argv[1] if len(sys.argv) > 1 else ".")))

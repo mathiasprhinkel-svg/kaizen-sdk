@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Seitenstruktur als KIZ-Ausgabe (Owner 01.11.2026 14:59:46, C794: 'zenith muss in der Lage sein die seitenstruktur direkt
-selbst zu entwerfen in kiz und nurt noch nach html zu konvertieren. auch html/javascript kombinationen sind logisch und
-sinnvoll, ggf sogar bei html previewmöglichkeit, ...').
+"""Seitenstruktur als KIZ-Ausgabe (Owner 01.11.2026 14:59:46, C794: die Seitenstruktur direkt
+selbst in KIZ entwerfen und nur noch nach HTML konvertieren; auch HTML/JavaScript-Kombinationen, gegebenenfalls mit
+HTML-Vorschau, sinngemäß).
 
 Ein KAIZEN-Programm beschreibt eine Seite über die vorhandene Ausgabe `OUT`, ohne neuen Befehl: es gibt einen
 **Strukturstrom** aus -- feste Codes für Titel, Stil, Abschnitt, Absatz, Liste, Link, Feld und Knopf, Texte als Zeichencodes
@@ -12,7 +12,7 @@ mit 0 am Ende. Die Ziele machen daraus nur noch HTML:
   (`createElement`/`textContent`, nie `innerHTML`); ein Knopf ruft das Programm mit seiner Aktionsnummer als Eingabe auf,
   so kommen Klicks und Zustände aus demselben KIZ-Programm.
 
-Beide Ziele erzeugen im Element `main#seite` dieselbe Struktur; die Rundreise vergleicht sie (`zenith.kaizen.programmierjob`).
+Beide Ziele erzeugen im Element `main#seite` dieselbe Struktur; die Rundreise vergleicht sie (`kaizen.programmierjob`).
 
 Format, Version 1 (alle Werte ganze Zahlen):
   KOPF 23123 1 ('ZS', Version) -- dann Einträge:

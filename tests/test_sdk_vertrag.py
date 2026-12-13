@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests des SDK gegen das installierte Paket `kaizen` -- nur Standardbibliothek, kein ZENITH.
+"""Tests des SDK gegen das installierte Paket `kaizen` -- nur Standardbibliothek, keine weitere Abhängigkeit.
 
     python -m unittest discover -s tests
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -39,13 +38,14 @@ def _ruf(nummer: int, name: str, argumente: dict) -> dict:
     return {"jsonrpc": "2.0", "id": nummer, "method": "tools/call", "params": {"name": name, "arguments": argumente}}
 
 
-class OhneZenith(unittest.TestCase):
-    def test_zenith_ist_nicht_importierbar_und_nicht_geladen(self):
-        self.assertIsNone(importlib.util.find_spec("zenith"))
-        self.assertFalse([m for m in sys.modules if m.split(".")[0] == "zenith"])
+class OhneAbhaengigkeit(unittest.TestCase):
+    def test_nur_standardbibliothek_geladen_und_standardwirt(self):
+        # alles, was nach dem Import des Pakets geladen ist, gehört zu KAIZEN, zur Standardbibliothek oder zum Testrahmen
+        fremd = sorted({m.split(".")[0] for m in sys.modules} - set(sys.stdlib_module_names) - {"kaizen", "__main__"})
+        self.assertFalse([m for m in fremd if not m.startswith(("_", "test_"))], fremd)
         self.assertEqual("standard", host.aktuell().kennung)
+        self.assertEqual("kaizen", kaizen.__name__)
         paket = Path(kaizen.__file__).parent
-        self.assertFalse((paket / "zenith_host.py").exists(), "der ZENITH-Wirt gehört nicht ins SDK")
         self.assertFalse((paket / "_bits.py").exists() or (paket / "errors.py").exists(), "keine Dateien fremder Herkunft")
 
     def test_jede_quelldatei_traegt_die_lizenzkennung(self):
@@ -86,7 +86,7 @@ class Vertrag(unittest.TestCase):
         for ziel in ("python", "c", "javascript", "arduino"):
             self.assertEqual([], m["abdeckung"][ziel]["fehlt"], ziel)
         self.assertEqual(len(all_instructions()), m["befehle"])
-        self.assertEqual(98, m["befehle"])
+        self.assertEqual(99, m["befehle"])
 
     def test_datenparallele_befehle(self):
         summe = ki.kompilieren({"text": "PUSHI:0 STORE:10 PUSHI:0 STORE:11\nweiter:\nLOAD:11 INCNT LT JZ:@fertig\n"

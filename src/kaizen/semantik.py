@@ -83,7 +83,7 @@ INT64_MIN = -(1 << 63)
 
 class KaizenSemantikFehler(ValueError):
     """Ein Fall, den die Semantik ausdrücklich als Fehler festlegt --
-    Division durch Null etwa. Kein Programmierfehler in ZENITH,
+    Division durch Null etwa. Kein Programmierfehler in KAIZEN,
     sondern ein Programm, das etwas Unzulässiges verlangt."""
 
 

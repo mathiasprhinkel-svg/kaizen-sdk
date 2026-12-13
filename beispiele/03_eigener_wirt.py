@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Die Hostschnittstelle: ein Wirt stellt Zeit, Stand und Ablage; ohne Wirt gilt der Standard.
 
-Aufruf: `python 03_eigener_wirt.py`. So bindet ein fremdes System KAIZEN in seine eigene Umgebung ein -- der ZENITH-Kern
-tut dasselbe mit seinem eigenen Wirt.
+Aufruf: `python 03_eigener_wirt.py`. So bindet ein anderes System KAIZEN in seine eigene Umgebung ein -- jedes
+Wirtsprogramm tut dasselbe mit seinem eigenen Wirt.
 """
 import tempfile
 from datetime import datetime, timezone
@@ -34,7 +34,7 @@ try:
         assert host.datensaetze.vorhanden(ziel) and host.datensaetze.lesen(ziel)["wert"] == [1, 2, 3]
         groesse = ziel.stat().st_size
     try:
-        host.dienst_noetig("knoten_kiz")          # diesen Dienst bietet nur der ZENITH-Kern an
+        host.dienst_noetig("knoten_kiz")          # diesen Dienst bietet nur ein Wirt an, der Mesh-Knoten kennt
     except host.HostFehlt as fehlt:
         meldung = str(fehlt)
 finally:

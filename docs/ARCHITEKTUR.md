@@ -1,7 +1,11 @@
 # KAIZEN – Architektur
 
-Art: Anleitung (aktuell). Stand 25.11.2026; gilt für die Modulversion 0.3.0 (`modul.kiz`). 0.3.0 ergänzt gegenüber 0.2.6 die KAIZEN-IDE
-als eigenes Programm und die Setups; Befehlssatz, Container und die Verträge `kaizen.ki/1` und `kaizen.host/1` sind unverändert.
+Art: Anleitung (aktuell). Stand 13.12.2026; gilt für die Modulversion 0.5.0 (`modul.kiz`, vorbereitet, Freigabe durch den Owner offen). 0.5.0
+ergänzt den Befehlssatz um HOSTCALL (Escape-Erweiterung v6): ein Programm ruft eine Funktion einer Fremdbibliothek
+über die Schnittstelle der VM, nur aus dem festen Katalog `kaizen.fremd/1` (Modul `fremd`, Datei `fremd.kiz`;
+Kennungen 1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow). Der Prüfer kennt dafür die Prüfarten `hostcall` und
+`abbruch`; Bitcode v5 ohne erweiterte Befehle bleibt bytegleich. 0.3.0 hatte die KAIZEN-IDE als eigenes Programm und
+die Setups ergänzt; Container und die Verträge `kaizen.ki/1` und `kaizen.host/1` sind unverändert.
 
 <!-- web:nur
 Die Bibliothek heißt `kaizen`; dieselbe Quelle läuft unverändert auch eingebettet in ein anderes System (alle Importe
@@ -12,19 +16,19 @@ innerhalb des Pakets sind relativ).
 
 | Schicht | Module | braucht |
 |---|---|---|
-| Sprachkern | `isa`, `isa_v5`, `isa_v6`, `codec_v6`, `semantik`, `container`, `bitcode`, `interpreter*`, `registers`, `verifier`, `targets`, `shell_targets`, `cuda_target`, `zielmatrix` | nur die Standardbibliothek (Z3 optional) |
+| Sprachkern | `isa`, `isa_v5`, `isa_v6`, `codec_v6`, `semantik`, `container`, `bitcode`, `interpreter*`, `registers`, `verifier`, `targets`, `shell_targets`, `cuda_target`, `zielmatrix`, `fremd` | nur die Standardbibliothek (Z3 optional) |
 | KI-Vertrag | `ki`, `agentenwerkzeuge`, `isa_text`, `cli`, `cli_texte`, `meldungen_en` | den Sprachkern |
 | Werkstatt und Job | `werkstatt`, `programmierjob`, `lesbar`, `binaries`, `entwurf*`, `werkzeuge`, `werkzeugbedarf`, `rahmen`, `struktur`, `beispiele*` | die Hostschnittstelle |
 | IDE | `ide` (Programm, HTTP auf 127.0.0.1), `ide_text`, `ide_modell`, `webinterface/` | Werkstatt und Job; ein Modell ist optional |
 | Wirt | `host` (Vertrag `kaizen.host/1`, Standardwirt) | nur die Standardbibliothek |
-| ZENITH-eigene Bestände | `bibliothek`, `zenith_bibliothek` | Dienste des Wirts (`code_aufgaben`, `quellpfade`) |
+| Bestände des Wirts | `bibliothek` | Dienste des Wirts (`code_aufgaben`, `quellpfade`) |
 
 
 ## Programmierjob und Wirt
 
 Programmierjobs arbeiten in einem separaten Python-Prozess; KIZ bleibt die interne Programmform. Was der Job von seiner
 Umgebung braucht (Zeit, Stand, Ablage, Fehlercodes, Prozessflags), fragt er über die Hostschnittstelle. Governance,
-Ledger, Mesh und Agent73 gehören dem ZENITH-Wirt; ohne ihn melden die betroffenen Funktionen `HostFehlt` bzw.
+Ledger, Mesh und Agenten gehören dem Wirt eines Wirtsprogramms; ohne ihn melden die betroffenen Funktionen `HostFehlt` bzw.
 den fehlenden Dienst, sie raten nichts.
 
 ## Eigenes Programm

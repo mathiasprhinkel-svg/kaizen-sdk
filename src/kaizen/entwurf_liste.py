@@ -507,7 +507,7 @@ def entwerfen(zweck: str, faelle: list[dict[str, Any]]) -> dict[str, Any]:
                                                                         {"ausdruck": andere.text, "ergebnis": b}]})
     form = vorn[0]
     grenze = MAX_N if "feld" in form.bausteine else MAX_STROM
-    herkunft = {"autor": "zenith-entwurf", "weg": "schablone", "schablone": "liste", "art": form.name,
+    herkunft = {"autor": "kaizen-entwurf", "weg": "schablone", "schablone": "liste", "art": form.name,
                 "ausdruck": f"{form.text}; Länge vorn, 0 bis {grenze}", "bausteine": list(form.bausteine),
                 "passende_formen": [f.name for f in passend], "gleichrangig": [f.name for f in vorn],
                 "wahlregel": "alle Testfälle erfüllt; Wortbezug; gleichrangige müssen an allen Proben gleich ausgeben",

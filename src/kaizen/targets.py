@@ -62,19 +62,22 @@ ARDUINO_ZELLEN = 4096
 ARDUINO_ZELLEN_MIT_HEAP = 32768
 ARDUINO_STAPEL = 256
 
+#: HOSTCALL (Owner 13.12.2026 12:08 MEZ): transzendente Fremdfunktionen rechnen mit der Bibliothek des Ziels
+HOSTCALL_ABWEICHUNG = "HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1)"
+
 #: Ziele dieses Moduls. `vm` und `python` leben weiterhin in `bitcode.py`.
 TARGET_NOTES: dict[str, dict[str, Any]] = {
     "c": {"language": "C99", "numbers": "int64_t",
-          "deviation": "Überlauf ab |x| >= 2^63",
+          "deviation": "Überlauf ab |x| >= 2^63; " + HOSTCALL_ABWEICHUNG,
           "suffix": ".c", "builds": ["Windows-Binary", "Linux-Executable"]},
     "javascript": {"language": "ECMAScript (ES2020+)", "numbers": "BigInt",
-                   "deviation": None, "suffix": ".js", "builds": []},
+                   "deviation": HOSTCALL_ABWEICHUNG, "suffix": ".js", "builds": []},
     "html": {"language": "HTML + ECMAScript", "numbers": "BigInt",
              "deviation": None, "suffix": ".html", "builds": []},
     # ADR-0424: Rahmen für Beispiele -- dasselbe JavaScript (BigInt), nur was aus den Ausgaben wird
     "webseite": {"language": "HTML + ECMAScript", "numbers": "BigInt", "deviation": None, "suffix": ".html",
                  "builds": [], "rahmen": "Ausgaben sind die Zeichen einer Seite (Sandbox ohne Skripte)"},
-    # C794: Seitenstruktur als KIZ-Ausgabe (zenith.kaizen.seitenstruktur)
+    # C794: Seitenstruktur als KIZ-Ausgabe (kaizen.seitenstruktur)
     "seite": {"language": "HTML", "numbers": "BigInt", "deviation": None, "suffix": ".html", "builds": [],
               "rahmen": "Seitenstruktur: das Programm gibt einen Strukturstrom aus, der Konverter macht statisches HTML"},
     "seite_js": {"language": "HTML + ECMAScript", "numbers": "BigInt", "deviation": None, "suffix": ".html", "builds": [],
@@ -106,7 +109,8 @@ TARGET_NOTES: dict[str, dict[str, Any]] = {
                 "deviation": "Überlauf ab |x| >= 2^63; `IN` liest von Serial und "
                              "blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: "
                              f"{ARDUINO_ZELLEN} Zellen (mit Heap {ARDUINO_ZELLEN_MIT_HEAP}), {ARDUINO_STAPEL} Stapelwerte, "
-                             "Aufrufe und Ausgaben (wählbar) statt 65536 und 4096",
+                             "Aufrufe und Ausgaben (wählbar) statt 65536 und 4096; HOSTCALL: libm des Boards, ohne "
+                             "Toleranzzusage (AVR: double hat 32 Bit)",
                 "suffix": ".ino", "builds": ["Arduino-Sketch"]},
 }
 
@@ -120,9 +124,11 @@ def _parsed(bitcode: bytes, target: str) -> list[tuple[str, tuple[int, ...]]]:
     # ADR-0268: `validate_program_v6` statt `_v5`, sonst fällt jede
     # erweiterte Instruktion als "unbekannt" durch.
     from .codec_v6 import validate_program_v6
+    from .fremd import mit_kennungen
 
     program = unpack_bitcode(as_isa(bitcode))
-    parsed = validate_program_v6(program)
+    # HOSTCALL (Owner 13.12.2026 12:08 MEZ): die konstante Kennung als Operand, Skriptziele lehnen ab (kaizen.fremd/1)
+    parsed = mit_kennungen(validate_program_v6(program), target)
     if target in ZIELE_MIT_REGISTERN:
         return parsed
     unsupported = sorted({name for name, _ in parsed if name in REGISTERBEFEHLE})
@@ -310,6 +316,10 @@ def _c_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     Zeile vergleichbar bleiben."""
     nxt = f"pc = {index + 1};"
     two = "b = kz_pop(s); a = kz_pop(s);"
+    if name == "HOSTCALL":
+        from .fremd import c_zeilen
+
+        return c_zeilen(operands[0], index)
     simple: dict[str, list[str]] = {
         # ADR-0303 Stufe 1, Teil 2: Umlauf in uint64_t gerechnet -- Überlauf auf int64_t ist in C undefiniert,
         # die normative Semantik (`semantik.py`) legt ihn als Umlauf fest
@@ -680,6 +690,10 @@ _JS_SEMANTIK: dict[str, tuple[list[str], str]] = {
 def _js_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     nxt = f"pc = {index + 1};"
     two = "b = stack.pop(); a = stack.pop();"
+    if name == "HOSTCALL":
+        from .fremd import js_zeilen
+
+        return js_zeilen(operands[0], index)
     if name in _JS_SEMANTIK:
         from .semantik import TABELLE
 

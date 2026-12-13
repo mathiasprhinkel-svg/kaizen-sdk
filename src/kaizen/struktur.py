@@ -18,9 +18,10 @@ JavaScript, C, Python oder native EXE läuft.
 * `if/elif/else`, `while` (mit `break`/`continue`), `for i in range(a[, b[, schritt]])` (Schritt konstant),
   `for x in name`, `a, b = b, a`, `+=` und Verwandte.
 * Funktionen mit Parametern, Rückgabewert und Rekursion (Rahmenzeiger im Speicher, `CALL`/`RET`).
-* Eingebaut: `ein()` `aus(x)` `text("…")` `zahl(x)` `abs(x)` `min(a, b)` `max(a, b)` `zufall(n)` `halt()`.
+* Eingebaut: `ein()` `aus(x)` `text("…")` `zahl(x)` `abs(x)` `min(a, b)` `max(a, b)` `zufall(n)` `halt()`;
+  `int(x)` (x selbst) und `bool(x)` (x != 0) mit genau einem Argument.
 
-**Modi** -- die Rahmen aus `zenith.kaizen.rahmen` rufen das Programm je Runde bzw. Bild neu auf; was zwischen den
+**Modi** -- die Rahmen aus `kaizen.rahmen` rufen das Programm je Runde bzw. Bild neu auf; was zwischen den
 Aufrufen bleiben soll, trägt der Zustand (alle globalen Zellen außer den Tabellen, automatisch):
 
 * `programm` -- ein Lauf von oben nach unten.
@@ -35,6 +36,7 @@ Aufrufen bleiben soll, trägt der Zustand (alle globalen Zellen außer den Tabel
 from __future__ import annotations
 
 import ast
+import struct
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -50,6 +52,12 @@ GLOBAL_START, GLOBAL_ENDE = 16, 256
 FELD_START = 256
 ZEILE, ZEILE_MAX = 30000, 1024
 RAHMEN = 40000
+#: Listen im Heap (Modus `listen=True`, Owner-Auftrag 13.12.2026 11:1x): Zellen [LISTEN_BASIS, LISTEN_ENDE) -- derselbe
+#: Bereich, den die v6-VM für ALLOC vorsieht (codec_v6.HEAP_BASE), aber ohne neue Befehle: der Übersetzer vergibt ihn
+#: selbst (Zeiger in einer globalen Zelle, nur wachsend). Eine Liste ist ein Zeiger p auf das erste Element, die Länge
+#: steht in p-1 -- so bleibt `x[i]` dieselbe Adressrechnung p+i wie bei einem übergebenen Feld.
+LISTEN_BASIS, LISTEN_ENDE = 16384, ZEILE
+_LISTEN_ZEIGER = "__listen_zeiger"
 
 #: Zeichenbefehle der Leinwand (Code, Zahl der Werte) -- dieselbe Tabelle liest der Rahmen
 ZEICHNEN = {"flaeche": (1, 3), "rechteck": (2, 5), "kreis": (3, 4), "ring": (4, 5), "linie": (5, 6),
@@ -91,9 +99,14 @@ class _Funktion:
 
 
 class _Uebersetzer:
-    def __init__(self, baum: ast.Module, modus: str, *, python_division: bool = False) -> None:
+    def __init__(self, baum: ast.Module, modus: str, *, python_division: bool = False, listen: bool = False,
+                 gleitkomma: bool = False) -> None:
         if modus not in MODI:
             raise ValueError(f"Modus {modus!r} unbekannt, erwartet einer von {MODI}")
+        self.listen = listen
+        self.gleitkomma = gleitkomma
+        self._gk_namen: dict[str, set[str]] = {"": set()}     # Funktion ('' = Modulebene) -> Namen mit Gleitkommawert
+        self._gk_rueck: set[str] = set()                        # Funktionen, die Gleitkomma zurückgeben
         self.modus = modus
         self.baum = baum
         self.python_division = python_division
@@ -164,8 +177,14 @@ class _Uebersetzer:
             elif isinstance(knoten, ast.Assign) and len(knoten.targets) == 1 and isinstance(knoten.targets[0], ast.Name):
                 name = knoten.targets[0].id
                 if isinstance(knoten.value, (ast.List, ast.Tuple, ast.BinOp)) and self._ist_feld(knoten.value):
-                    self._feld_anlegen(name, knoten.value)
-                    continue
+                    if not self.listen or isinstance(knoten.value, ast.Tuple):
+                        self._feld_anlegen(name, knoten.value)
+                        continue
+                    try:
+                        self._feld_anlegen(name, knoten.value)
+                        continue
+                    except StrukturFehler:
+                        pass                 # Modus listen: nicht konstant -> eine Liste im Heap (globale Variable)
                 if zuweisungen.get(name) == 1:
                     try:
                         self._konstanten[name] = self.konstant(knoten.value)
@@ -173,6 +192,8 @@ class _Uebersetzer:
                         pass
         for knoten in ast.walk(self.baum):
             if isinstance(knoten, (ast.List, ast.Tuple)) and not self._im_feld(knoten):
+                if self.listen and isinstance(knoten, ast.List) and isinstance(knoten.ctx, ast.Load):
+                    continue                 # Modus listen: eine neue Liste im Heap
                 if not isinstance(getattr(knoten, "ctx", None), ast.Store):
                     raise StrukturFehler(knoten, "Listen und Tupel nur als Feld auf Modulebene oder beim Tauschen")
         # globale Namen: alles, was auf Modulebene zugewiesen wird oder mit `global` in einer Funktion steht
@@ -188,6 +209,12 @@ class _Uebersetzer:
                     namen.append(n.id)
         for name in namen:
             self._global(name)
+        if self.gleitkomma:
+            self._gk_vorlauf()
+        if self.listen:
+            self._global(_LISTEN_ZEIGER)
+            if self._naechstes_feld > LISTEN_BASIS:
+                raise StrukturFehler(None, f"Felder reichen in den Listenbereich ab {LISTEN_BASIS}")
         for knoten in self.baum.body:
             if isinstance(knoten, ast.FunctionDef):
                 self._lokale_bestimmen(knoten)
@@ -258,6 +285,241 @@ class _Uebersetzer:
             self._global(name)
         return name, None
 
+    # ------------------------------------------------------------------ Gleitkomma (Modus gleitkomma, VERSUCH)
+    # Owner-Auftrag 13.12.2026 11:1x, Schritt 3: Grundrechnung über die vorhandenen F-Befehle der ISA v6 (ITOF, FTOI,
+    # FADD, FSUB, FMUL, FDIV, FNEG, FLT, FEQ, FSQRT, FFLOOR, FABS) -- keine neuen Befehle. Ein double liegt als
+    # IEEE-754-Bitmuster in einer Zelle (isa_v6). Der Typ jedes Ausdrucks steht zur Übersetzungszeit fest (Annotation
+    # `float`, Gleitkomma-Literal, `/`, `float(…)`, `math.sqrt` …). VERSUCH: das Ergebnis braucht den v6-Weg
+    # (`codec_v6.run_v6`); `pack_bitcode`/`run_bitcode` und damit `werkzeuge.bauen` kennen ihn nicht (nur v5).
+    #: Fremdfunktionen über HOSTCALL (Owner 13.12.2026 12:08 MEZ, „3 hostcall freigeben“; Katalog kaizen.fremd/1)
+    FREMD_MATHE = ("sin", "cos", "tan", "log", "exp", "atan2", "pow")
+
+    def _gk_menge(self) -> set[str]:
+        return self._gk_namen.get(self.fn.name if self.fn is not None else "", set()) | self._gk_namen[""]
+
+    @staticmethod
+    def _ist_mathe(k: ast.expr, *namen: str) -> bool:
+        return (isinstance(k, ast.Attribute) and isinstance(k.value, ast.Name) and k.value.id == "math"
+                and k.attr in namen)
+
+    def _ist_gk(self, k: ast.expr, namen: set[str] | None = None) -> bool:
+        """Liefert der Ausdruck einen Gleitkommawert? (nur Modus gleitkomma)"""
+        if not self.gleitkomma:
+            return False
+        namen = self._gk_menge() if namen is None else namen
+        if isinstance(k, ast.Constant):
+            return isinstance(k.value, float)
+        if isinstance(k, ast.Name):
+            return k.id in namen
+        if self._ist_mathe(k, "pi", "e"):
+            return True
+        if isinstance(k, ast.BinOp):
+            return isinstance(k.op, ast.Div) or self._ist_gk(k.left, namen) or self._ist_gk(k.right, namen)
+        if isinstance(k, ast.UnaryOp) and isinstance(k.op, (ast.USub, ast.UAdd)):
+            return self._ist_gk(k.operand, namen)
+        if isinstance(k, ast.IfExp):
+            return self._ist_gk(k.body, namen) or self._ist_gk(k.orelse, namen)
+        if isinstance(k, ast.Call):
+            if self._ist_mathe(k.func, "sqrt", "fabs", *self.FREMD_MATHE):
+                return True
+            if isinstance(k.func, ast.Name):
+                if k.func.id in ("float", "gleitkomma_aus_bits"):
+                    return True
+                if k.func.id in ("abs", "min", "max") and k.func.id not in self.funktionen:
+                    return any(self._ist_gk(a, namen) for a in k.args)
+                return k.func.id in self._gk_rueck
+        return False
+
+    def _gk_vorlauf(self) -> None:
+        """Welche Namen und Funktionen Gleitkomma tragen: Parameter-Annotationen, dann Zuweisungen und Rückgaben bis zum
+        Fixpunkt."""
+        fdefs = [k for k in self.baum.body if isinstance(k, ast.FunctionDef)]
+        for fdef in fdefs:
+            menge = self._gk_namen.setdefault(fdef.name, set())
+            for p in fdef.args.args:
+                if isinstance(p.annotation, ast.Name) and p.annotation.id == "float":
+                    menge.add(p.arg)
+            # die Rückgabe-Annotation zählt nicht: Python gibt zurück, was der Ausdruck liefert (`-> float` mit
+            # `return 1` liefert 1, nicht 1.0) -- der Typ der Rückgabe kommt nur aus den return-Ausdrücken
+        oben = [k for k in self.baum.body if not isinstance(k, ast.FunctionDef)]
+        for _ in range(64):
+            vorher = (sum(len(m) for m in self._gk_namen.values()), len(self._gk_rueck))
+            for schluessel, knoten in [("", oben)] + [(f.name, [f]) for f in fdefs]:
+                menge = self._gk_namen[schluessel]
+                sicht = menge | self._gk_namen[""]
+                for wurzel in knoten:
+                    for n in ast.walk(wurzel):
+                        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) \
+                                and self._ist_gk(n.value, sicht):
+                            menge.add(n.targets[0].id)
+                        elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) \
+                                and (isinstance(n.op, ast.Div) or self._ist_gk(n.value, sicht)):
+                            menge.add(n.target.id)
+                        elif isinstance(n, ast.Return) and n.value is not None and schluessel \
+                                and self._ist_gk(n.value, sicht):
+                            self._gk_rueck.add(schluessel)
+            if (sum(len(m) for m in self._gk_namen.values()), len(self._gk_rueck)) == vorher:
+                break
+        else:
+            raise StrukturFehler(None, "Gleitkomma-Typen ohne Fixpunkt")
+        # Python gibt je Pfad zurück, was dort steht: eine Funktion, die mal eine ganze Zahl und mal Gleitkomma
+        # zurückgibt, hat keinen festen Typ -- abgewiesen statt still umgewandelt (sonst 1.0 statt 1)
+        for fdef in fdefs:
+            if fdef.name not in self._gk_rueck:
+                continue
+            sicht = self._gk_namen[fdef.name] | self._gk_namen[""]
+            for n in ast.walk(fdef):
+                if isinstance(n, ast.Return) and (n.value is None or not self._ist_gk(n.value, sicht)):
+                    raise StrukturFehler(n, f"{fdef.name} gibt mal eine ganze Zahl, mal Gleitkomma zurück")
+
+    def _gk_konstante(self, wert: float) -> None:
+        self.zahl(struct.unpack("<q", struct.pack("<d", float(wert)))[0])   # dieselben unteren 64 Bit wie isa_v6.float_to_bits
+
+    def _gk(self, k: ast.expr) -> None:
+        """Ausdruck als Gleitkomma-Bitmuster auf den Stapel (ganze Zahlen werden umgewandelt wie in Python)."""
+        if isinstance(k, ast.Constant) and isinstance(k.value, (bool, int, float)):
+            self._gk_konstante(float(k.value))
+            return
+        if not self._ist_gk(k):
+            self.ausdruck(k)
+            self.emit("ITOF")
+            return
+        if isinstance(k, ast.Name):
+            self.lade(k.id, k)
+            return
+        if self._ist_mathe(k, "pi", "e"):
+            import math
+
+            self._gk_konstante(getattr(math, k.attr))   # type: ignore[union-attr]
+            return
+        if isinstance(k, ast.BinOp):
+            fop = {ast.Add: "FADD", ast.Sub: "FSUB", ast.Mult: "FMUL", ast.Div: "FDIV"}.get(type(k.op))
+            if fop is None:
+                raise StrukturFehler(k, "Gleitkomma: nur + - * / (kein //, %, **)")
+            self._gk(k.left)
+            self._gk(k.right)
+            self.emit(fop)
+            return
+        if isinstance(k, ast.UnaryOp):
+            self._gk(k.operand)
+            if isinstance(k.op, ast.USub):
+                self.emit("FNEG")
+            return
+        if isinstance(k, ast.IfExp):
+            sonst, ende = self.marke(), self.marke()
+            self.ausdruck(k.test)
+            self.emit(f"JZ:@{sonst}")
+            self._gk(k.body)
+            self.emit(f"JMP:@{ende}")
+            self.setze(sonst)
+            self._gk(k.orelse)
+            self.setze(ende)
+            return
+        if isinstance(k, ast.Call):
+            if k.keywords:
+                raise StrukturFehler(k, "keine Schlüsselwort-Argumente")
+            if self._ist_mathe(k.func, "sqrt", "fabs"):
+                if len(k.args) != 1:
+                    raise StrukturFehler(k, "math.sqrt/math.fabs erwarten ein Argument")
+                self._gk(k.args[0])
+                self.emit("FSQRT" if k.func.attr == "sqrt" else "FABS")   # type: ignore[union-attr]
+                return
+            if self._ist_mathe(k.func, *self.FREMD_MATHE):
+                from .fremd import nach_name, wirkung
+
+                kennung = nach_name(f"math.{k.func.attr}")   # type: ignore[union-attr]
+                stelle = wirkung(kennung) if kennung is not None else None
+                if stelle is None:
+                    raise StrukturFehler(k, f"math.{k.func.attr} steht nicht im Katalog kaizen.fremd/1")   # type: ignore[union-attr]
+                if len(k.args) != stelle[0]:
+                    raise StrukturFehler(k, f"math.{k.func.attr} erwartet {stelle[0]} Argument(e)")   # type: ignore[union-attr]
+                for a in k.args:
+                    self._gk(a)
+                self.zahl(kennung)
+                self.emit("HOSTCALL")
+                return
+            name = k.func.id if isinstance(k.func, ast.Name) else ""
+            if name == "gleitkomma_aus_bits" and name not in self.funktionen:
+                if len(k.args) != 1:
+                    raise StrukturFehler(k, "gleitkomma_aus_bits erwartet ein Argument")
+                self.ausdruck(k.args[0])      # das Bitmuster selbst (etwa aus ein()), ohne Umwandlung
+                return
+            if name == "float" and name not in self.funktionen:
+                if len(k.args) != 1:
+                    raise StrukturFehler(k, "float erwartet ein Argument")
+                self._gk(k.args[0])
+                return
+            if name == "abs" and name not in self.funktionen:
+                if len(k.args) != 1:
+                    raise StrukturFehler(k, "abs erwartet ein Argument")
+                self._gk(k.args[0])
+                self.emit("FABS")
+                return
+            if name in ("min", "max") and name not in self.funktionen:
+                if len(k.args) != 2:
+                    raise StrukturFehler(k, f"{name} erwartet zwei Argumente")
+                ta, _ = self._hilfsplatz("ga")
+                tb, _ = self._hilfsplatz("gb")
+                self._gk(k.args[0])
+                self.speichere(ta, k)
+                self._gk(k.args[1])
+                self.speichere(tb, k)
+                # wie Python: min(a, b) = b wenn b < a sonst a; max(a, b) = b wenn a < b sonst a
+                erst, zweit = (tb, ta) if name == "min" else (ta, tb)
+                nimm_b, ende = self.marke(), self.marke()
+                self.lade(erst, k)
+                self.lade(zweit, k)
+                self.emit("FLT", f"JNZ:@{nimm_b}")
+                self.lade(ta, k)
+                self.emit(f"JMP:@{ende}")
+                self.setze(nimm_b)
+                self.lade(tb, k)
+                self.setze(ende)
+                return
+            if name in self._gk_rueck:
+                if not self.aufruf(k):
+                    raise StrukturFehler(k, f"{name}(…) liefert keinen Wert")
+                return
+        raise StrukturFehler(k, "Gleitkomma: dieser Ausdruck ist nicht abgebildet")
+
+    def _gk_vergleich(self, k: ast.Compare) -> bool:
+        """Vergleich mit Gleitkomma-Seite: beide Seiten als double (FLT/FEQ); False, wenn keine Seite Gleitkomma ist."""
+        teile = [k.left, *k.comparators]
+        if not any(self._ist_gk(x) for x in teile):
+            return False
+        if len(k.ops) != 1:
+            raise StrukturFehler(k, "Gleitkomma: keine verketteten Vergleiche")
+        ta, _ = self._hilfsplatz("va")
+        tb, _ = self._hilfsplatz("vb")
+        self._gk(teile[0])
+        self.speichere(ta, k)
+        self._gk(teile[1])
+        self.speichere(tb, k)
+
+        def paar(x: str, y: str, befehl: str) -> None:
+            self.lade(x, k)
+            self.lade(y, k)
+            self.emit(befehl)
+
+        op = type(k.ops[0])
+        if op is ast.Lt:
+            paar(ta, tb, "FLT")
+        elif op is ast.Gt:
+            paar(tb, ta, "FLT")
+        elif op is ast.Eq:
+            paar(ta, tb, "FEQ")
+        elif op is ast.NotEq:
+            paar(ta, tb, "FEQ")
+            self.emit("PUSHI:0", "EQ")
+        elif op in (ast.LtE, ast.GtE):
+            x, y = (ta, tb) if op is ast.LtE else (tb, ta)
+            paar(x, y, "FLT")
+            paar(x, y, "FEQ")
+            self.emit("OR")            # wie Python auch bei NaN: a <= b nur, wenn a < b oder a == b
+        else:
+            raise StrukturFehler(k, "Vergleich nicht erlaubt")
+        return True
+
     # ------------------------------------------------------------------ Laden und Speichern
     def lade(self, name: str, knoten: ast.AST) -> None:
         if self.fn is not None and name in self.fn.lokale and name not in self.fn.globale:
@@ -295,9 +557,120 @@ class _Uebersetzer:
         else:
             f = None
             self.ausdruck(knoten.value)
+        if isinstance(knoten.slice, ast.Slice):
+            raise StrukturFehler(knoten, "keine Teilbereiche (a[i:j])")
         self.ausdruck(knoten.slice)
+        if f is None and self.listen:
+            self._heap_adresse(knoten)
+            return None
         self.emit("ADD")
         return f
+
+    # ------------------------------------------------------------------ Listen im Heap (Modus listen)
+    def _liste_laenge(self, zeiger: str, knoten: ast.AST) -> None:
+        self.lade(zeiger, knoten)
+        self.zahl(1)
+        self.emit("SUB", "LOADI")
+
+    def _heap_adresse(self, knoten: ast.AST) -> None:
+        """Zeiger und Index oben auf dem Stapel -> Adresse des Elements; negativer Index wie in Python von hinten,
+        außerhalb der Liste bricht ab (`_abbruch`, wie Pythons IndexError)."""
+        ti, _ = self._hilfsplatz("li")
+        tp, _ = self._hilfsplatz("lp")
+        self.speichere(ti, knoten)
+        self.speichere(tp, knoten)
+        positiv, fehl, gut = self.marke("lpos"), self.marke("lfehl"), self.marke("lgut")
+        self.lade(ti, knoten)
+        self.zahl(0)
+        self.emit("LT", f"JZ:@{positiv}")
+        self.lade(ti, knoten)
+        self._liste_laenge(tp, knoten)
+        self.emit("ADD")
+        self.speichere(ti, knoten)
+        self.setze(positiv)
+        self.lade(ti, knoten)
+        self.zahl(0)
+        self.emit("LT", f"JNZ:@{fehl}")
+        self.lade(ti, knoten)
+        self._liste_laenge(tp, knoten)
+        self.emit("LT", f"JNZ:@{gut}")
+        self.setze(fehl)
+        self._abbruch()
+        self.setze(gut)
+        self.lade(tp, knoten)
+        self.lade(ti, knoten)
+        self.emit("ADD")
+
+    def _liste_neu(self, knoten: ast.AST) -> None:
+        """Länge oben auf dem Stapel -> Zeiger einer neuen Liste (negative Länge wie Python: leer). Reicht der
+        Listenbereich nicht, bricht das Programm ab."""
+        tn, _ = self._hilfsplatz("ln")
+        self.speichere(tn, knoten)
+        ok, weiter = self.marke("lnok"), self.marke("lnplatz")
+        self.lade(tn, knoten)
+        self.zahl(0)
+        self.emit("LT", f"JZ:@{ok}")
+        self.zahl(0)
+        self.speichere(tn, knoten)
+        self.setze(ok)
+        zg = self.globale[_LISTEN_ZEIGER]
+        self.emit(f"LOAD:{zg}")
+        self.zahl(LISTEN_BASIS + 1)
+        self.emit("ADD")                                   # p
+        self.lade(tn, knoten)
+        self.emit("OVER")
+        self.zahl(1)
+        self.emit("SUB", "STOREI")                         # mem[p-1] = n
+        self.emit(f"LOAD:{zg}")
+        self.lade(tn, knoten)
+        self.emit("ADD")
+        self.zahl(1)
+        self.emit("ADD", "DUP", f"STORE:{zg}")
+        self.zahl(LISTEN_ENDE - LISTEN_BASIS)
+        self.emit("GT", f"JZ:@{weiter}")
+        self._abbruch()
+        self.setze(weiter)
+
+    def _liste_literal(self, k: ast.List) -> None:
+        if any(isinstance(e, ast.Starred) for e in k.elts):
+            raise StrukturFehler(k, "kein *x in Listen")
+        self.zahl(len(k.elts))
+        self._liste_neu(k)
+        for i, e in enumerate(k.elts):
+            self.emit("DUP")
+            self.ausdruck(e)
+            self.emit("SWAP")
+            self.zahl(i)
+            self.emit("ADD", "STOREI")
+
+    def _liste_mal(self, k: ast.BinOp, liste: ast.List, anzahl: ast.expr) -> None:
+        """`[e] * n` (oder `n * [e]`): e einmal ausgewertet, dann n-mal abgelegt."""
+        te, _ = self._hilfsplatz("le")
+        tp, _ = self._hilfsplatz("lq")
+        tz, _ = self._hilfsplatz("lz")
+        self.ausdruck(liste.elts[0])
+        self.speichere(te, k)
+        self.ausdruck(anzahl)
+        self._liste_neu(k)
+        self.emit("DUP")
+        self.speichere(tp, k)
+        self.zahl(0)
+        self.speichere(tz, k)
+        oben, ende = self.marke("lmal"), self.marke("lmalende")
+        self.setze(oben)
+        self.lade(tz, k)
+        self._liste_laenge(tp, k)
+        self.emit("LT", f"JZ:@{ende}")
+        self.lade(te, k)
+        self.lade(tp, k)
+        self.lade(tz, k)
+        self.emit("ADD", "STOREI")
+        self.lade(tz, k)
+        self.zahl(1)
+        self.emit("ADD")
+        self.speichere(tz, k)
+        self.emit(f"JMP:@{oben}")
+        self.setze(ende)
 
     def _boden(self, knoten: ast.AST, *, mod: bool) -> None:
         """ZEN-122 (Owner 05.10. 23:4x/23:5x), nur bei `python_division=True` aufgerufen (QA
@@ -347,9 +720,12 @@ class _Uebersetzer:
         meldet (ADR-0303, die Randwert-Prüfung in `test_kaizen_semantik_differenz.py` deckt
         'DIV by zero' bereits auf allen Zielen ab). Damit endet ein Beispiel, das in Python wirft,
         auch in der VM mit einem Fehler -- 'die VM rechnet anders' entfällt für genau diesen Fall."""
+        # Owner 13.12.2026 12:08 („1 a“): der Abbruch ist markiert -- `NOP` zwischen den Konstanten und `DIV`
+        # (`verifier.ABBRUCH_IDIOM`); der Verifier führt ihn als eigene Prüfart 'abbruch' statt als Division durch null.
+        # Ein unbeabsichtigtes `/0` (ohne Marke) bleibt ein Fehler. Die VM bricht unverändert mit 'DIV by zero' ab.
         self.zahl(1)
         self.zahl(0)
-        self.emit("DIV")
+        self.emit("NOP", "DIV")
 
     def _potenz(self, knoten: ast.AST) -> None:
         """ZEN-122: `**` mit ganzzahligem Exponenten >= 0 -- kein neuer Befehl, nur `MUL` in einer
@@ -389,6 +765,10 @@ class _Uebersetzer:
 
     # ------------------------------------------------------------------ Ausdrücke
     def ausdruck(self, k: ast.expr) -> None:
+        if self.gleitkomma and self._ist_gk(k):
+            raise StrukturFehler(k, "Gleitkomma an einer Stelle, die eine ganze Zahl braucht (int(…) oder bitmuster(…))")
+        if self.gleitkomma and isinstance(k, ast.Compare) and self._gk_vergleich(k):
+            return
         if isinstance(k, ast.Constant):
             if isinstance(k.value, bool) or isinstance(k.value, int):
                 self.zahl(int(k.value))
@@ -398,9 +778,21 @@ class _Uebersetzer:
             if k.id in ("True", "False"):
                 self.zahl(1 if k.id == "True" else 0)
             elif k.id in self.felder and not (self.fn is not None and k.id in self.fn.lokale):
+                if self.listen:
+                    raise StrukturFehler(k, f"{k.id} ist ein Feld -- im Modus listen nicht als Wert (keine Länge)")
                 self.zahl(self.felder[k.id].basis)        # ein Feld als Wert: seine Basis (Referenz)
             else:
                 self.lade(k.id, k)
+            return
+        if self.listen and isinstance(k, ast.List) and isinstance(k.ctx, ast.Load):
+            self._liste_literal(k)
+            return
+        if (self.listen and isinstance(k, ast.BinOp) and isinstance(k.op, ast.Mult)
+                and any(isinstance(s, ast.List) and len(s.elts) == 1 for s in (k.left, k.right))):
+            if isinstance(k.left, ast.List) and len(k.left.elts) == 1:
+                self._liste_mal(k, k.left, k.right)
+            else:
+                self._liste_mal(k, k.right, k.left)   # type: ignore[arg-type]
             return
         if isinstance(k, ast.BinOp):
             if isinstance(k.op, ast.Pow):
@@ -485,11 +877,79 @@ class _Uebersetzer:
 
     def aufruf(self, k: ast.Call) -> bool:
         """Übersetzt den Aufruf; True, wenn danach ein Wert auf dem Stapel liegt."""
+        if self.gleitkomma and self._ist_mathe(k.func, "floor", "ceil"):
+            if len(k.args) != 1 or k.keywords:
+                raise StrukturFehler(k, "math.floor/math.ceil erwarten ein Argument")
+            if not self._ist_gk(k.args[0]):
+                self.ausdruck(k.args[0])                        # ganze Zahl: unverändert
+                return True
+            self._gk(k.args[0])
+            if k.func.attr == "ceil":                             # type: ignore[union-attr]
+                self.emit("FNEG", "FFLOOR", "FNEG", "FTOI")
+            else:
+                self.emit("FFLOOR", "FTOI")
+            return True
         name = self._name(k)
         if name in self.funktionen:
             f = self.funktionen[name]
-            self._argumente(k, len(f.parameter))
+            if self.gleitkomma:
+                if len(k.args) != len(f.parameter):
+                    raise StrukturFehler(k, f"{name} erwartet {len(f.parameter)} Argument(e)")
+                gk = self._gk_namen.get(name, set())
+                for p, a in zip(f.parameter, k.args):
+                    if p in gk:
+                        self._gk(a)
+                    else:
+                        self.ausdruck(a)
+            else:
+                self._argumente(k, len(f.parameter))
             self.emit(f"CALL:@f_{name}")
+            return True
+        if self.gleitkomma and name == "bitmuster":
+            if len(k.args) != 1:
+                raise StrukturFehler(k, "bitmuster erwartet ein Argument")
+            self._gk(k.args[0])                                   # das IEEE-754-Bitmuster als ganze Zahl
+            self.emit("PUSHI:0", "ADD")                           # kanonisch vorzeichenbehaftet (ADD läuft auf 64 Bit um)
+            return True
+        if self.gleitkomma and name == "round" and name not in self.funktionen and len(k.args) == 1 and not k.keywords:
+            if not self._ist_gk(k.args[0]):
+                self.ausdruck(k.args[0])
+                return True
+            # round(x) wie Python: zur nächsten ganzen Zahl, bei genau .5 zur geraden (x - floor(x) ist exakt)
+            tx, _ = self._hilfsplatz("rx")
+            tr, _ = self._hilfsplatz("rr")
+            self._gk(k.args[0])
+            self.speichere(tx, k)
+            self.lade(tx, k)
+            self.emit("FFLOOR")
+            self.speichere(tr, k)
+            hoch, gleich, ende = self.marke(), self.marke(), self.marke()
+            self._gk_konstante(0.5)
+            self.lade(tx, k)
+            self.lade(tr, k)
+            self.emit("FSUB", "FLT", f"JNZ:@{hoch}")            # 0.5 < x - r: aufrunden
+            self.lade(tx, k)
+            self.lade(tr, k)
+            self.emit("FSUB")
+            self._gk_konstante(0.5)
+            self.emit("FEQ", f"JNZ:@{gleich}")
+            self.lade(tr, k)
+            self.emit("FTOI", f"JMP:@{ende}")
+            self.setze(gleich)                                     # genau .5: zur geraden Zahl
+            self.lade(tr, k)
+            self.emit("FTOI", "DUP", "PUSHI:1", "AND", "ADD", f"JMP:@{ende}")
+            self.setze(hoch)
+            self.lade(tr, k)
+            self.emit("FTOI", "PUSHI:1", "ADD")
+            self.setze(ende)
+            return True
+        if self.gleitkomma and name in ("int", "bool") and len(k.args) == 1 and self._ist_gk(k.args[0]):
+            self._gk(k.args[0])
+            if name == "int":
+                self.emit("FTOI")                                 # zur Null hin wie int(); NaN/inf bricht ab
+            else:
+                self._gk_konstante(0.0)
+                self.emit("FEQ", "PUSHI:0", "EQ")
             return True
         if name in _RAHMEN_WERTE:
             if name not in _MODUS_WERTE[self.modus]:
@@ -525,6 +985,14 @@ class _Uebersetzer:
             self.emit("DUP", "PUSHI:0", "LT", f"JZ:@{weiter}", "NEG")
             self.setze(weiter)
             return True
+        if name in ("int", "bool"):
+            # 13.12.2026 (Prototyp zum Owner-Auftrag Übertragbarkeit, 10:5x): in der Teilmenge ist jeder Wert eine ganze Zahl --
+            # int(x) ist x selbst, bool(x) ist x != 0 (1 oder 0, wie Pythons True/False als Zahl). Nur ein Argument
+            # (int(text, basis) bleibt Text und damit draußen); keine neuen Befehle.
+            self._argumente(k, 1)
+            if name == "bool":
+                self.emit("PUSHI:0", "NE")
+            return True
         if name in ("min", "max"):
             self._argumente(k, 2)
             b, ende = self.marke(), self.marke()
@@ -536,6 +1004,11 @@ class _Uebersetzer:
         if name == "len":
             if len(k.args) != 1:
                 raise StrukturFehler(k, "len erwartet ein Feld")
+            if self.listen and not (isinstance(k.args[0], ast.Name) and k.args[0].id in self.felder):
+                self.ausdruck(k.args[0])                   # Liste im Heap: die Länge steht vor dem ersten Element
+                self.zahl(1)
+                self.emit("SUB", "LOADI")
+                return True
             self.zahl(self.feld(k.args[0]).groesse)
             return True
         if name == "zufall":
@@ -645,8 +1118,23 @@ class _Uebersetzer:
                 for z in reversed(ziel.elts):
                     self._ablegen(z)
                 return
-            self.ausdruck(a.value)
+            if self.gleitkomma and isinstance(ziel, ast.Name) and ziel.id in self._gk_menge():
+                self._gk(a.value)
+            else:
+                self.ausdruck(a.value)
             self._ablegen(ziel)
+            return
+        if self.gleitkomma and isinstance(a, ast.AugAssign) and isinstance(a.target, ast.Name) \
+                and a.target.id in self._gk_menge():
+            fop = {ast.Add: "FADD", ast.Sub: "FSUB", ast.Mult: "FMUL", ast.Div: "FDIV"}.get(type(a.op))
+            if fop is None:
+                raise StrukturFehler(a, "Gleitkomma: nur += -= *= /=")
+            self.lade(a.target.id, a)
+            self._gk(a.value)
+            self.emit(fop)
+            self.speichere(a.target.id, a)
+            return
+        if self.gleitkomma and isinstance(a, ast.Import) and all(n.name == "math" and n.asname is None for n in a.names):
             return
         if isinstance(a, ast.AugAssign):
             if type(a.op) not in _OP and not isinstance(a.op, ast.Pow):
@@ -730,6 +1218,8 @@ class _Uebersetzer:
                 raise StrukturFehler(a, "return nur in Funktionen")
             if a.value is None:
                 self.zahl(0)
+            elif self.gleitkomma and self.fn.name in self._gk_rueck:
+                self._gk(a.value)
             else:
                 self.ausdruck(a.value)
             self._ruecksprung()
@@ -776,6 +1266,7 @@ class _Uebersetzer:
         zaehler, _ = self._hilfsplatz("z")
         grenze, _ = self._hilfsplatz("g")
         feld = None
+        heap: str | None = None
         if isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range":
             args = it.args
             if not 1 <= len(args) <= 3 or it.keywords:
@@ -797,6 +1288,15 @@ class _Uebersetzer:
             self.speichere(zaehler, a)
             self.zahl(feld.groesse)
             self.speichere(grenze, a)
+        elif self.listen:
+            schritt = 1
+            heap, _ = self._hilfsplatz("lf")
+            self.ausdruck(it)                               # Liste im Heap: einmal ausgewertet
+            self.speichere(heap, a)
+            self.zahl(0)
+            self.speichere(zaehler, a)
+            self._liste_laenge(heap, a)
+            self.speichere(grenze, a)
         else:
             raise StrukturFehler(a, "for nur über range(…) oder ein Feld")
         anfang, weiter, ende = self.marke(), self.marke(), self.marke()
@@ -804,7 +1304,11 @@ class _Uebersetzer:
         self.lade(zaehler, a)
         self.lade(grenze, a)
         self.emit("LT" if schritt > 0 else "GT", f"JZ:@{ende}")
-        if feld is None:
+        if feld is None and heap is not None:
+            self.lade(heap, a)
+            self.lade(zaehler, a)
+            self.emit("ADD", "LOADI")
+        elif feld is None:
             self.lade(zaehler, a)
         else:
             self.zahl(feld.basis)
@@ -973,26 +1477,32 @@ class _Uebersetzer:
         self.code += rest
 
 
-def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool = False) -> list[str]:
+def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
+                gleitkomma: bool = False) -> list[str]:
     """Quelle (Python-Teilmenge) -> KAIZEN-Assembler mit Marken (Eingabe für `beispiele.uebersetzen`).
 
     ZEN-122-Nachtrag (QA): `python_division` ist bewusst ausgeschaltet vorgegeben.
     Ohne sie rechnen `//`/`%` wie die VM-eigenen DIV/MOD-Befehle (zur Null hin, 'wie C') -- bitgleich zu
     jedem vorhandenen, eingecheckten Programm (Knoten-KIZ, VCA, Beispiele, Werkstatt). Nur wer ausdrücklich
-    Gleichheit mit Python verlangt (die ZENITH-KAIZEN-Bibliothek, `zenith_bibliothek.py`), setzt sie auf
-    True und bekommt `_boden`s Python-Rundung."""
+    Gleichheit mit Python verlangt (etwa die Bibliothek aus den Funktionen des Wirts), setzt sie auf
+    True und bekommt `_boden`s Python-Rundung. `listen` (ebenfalls aus vorgegeben, Owner-Auftrag 13.12.2026): Listen
+    im Heap -- `[a, b]`, `[e] * n`, Listen als Parameter, `x[i]` mit Grenzprüfung, `len(x)`, `for v in x`; ohne neue
+    Befehle (LOADI/STOREI), ohne `listen` bleibt jedes Programm bitgleich. `gleitkomma` (VERSUCH, aus vorgegeben):
+    Grundrechnung über die F-Befehle der ISA v6 -- das Ergebnis läuft nur über `codec_v6.run_v6`, nicht über
+    `pack_bitcode`/`run_bitcode` (v5)."""
     try:
         baum = ast.parse(quelle)
     except SyntaxError as fehler:
         raise StrukturFehler(None, f"Zeile {fehler.lineno}: {fehler.msg}") from fehler
-    return _Uebersetzer(baum, modus, python_division=python_division).uebersetzen()
+    return _Uebersetzer(baum, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma).uebersetzen()
 
 
-def befehle(quelle: str, modus: str = "programm", *, python_division: bool = False) -> list[str]:
+def befehle(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
+            gleitkomma: bool = False) -> list[str]:
     """Quelle -> fertige KAIZEN-Instruktionen (Marken aufgelöst)."""
     from .isa_v5 import assemble_v5
 
-    return assemble_v5(uebersetzen(quelle, modus, python_division=python_division))
+    return assemble_v5(uebersetzen(quelle, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma))
 
 
 # ---------------------------------------------------------------------- Gegenprobe mit echtem Python
@@ -1059,7 +1569,7 @@ def gegenprobe(quelle: str, eingaben: list[int] | tuple[int, ...] = (), *, pytho
         for i in range(len(feld)):
             feld[i] = wert
 
-    umgebung = {"__builtins__": {"range": range, "len": len, "abs": abs, "min": min, "max": max,
+    umgebung = {"__builtins__": {"range": range, "len": len, "abs": abs, "min": min, "max": max, "int": int, "bool": bool,
                                  "True": True, "False": False},
                 "ein": lambda: rest.pop(0), "aus": lambda x: ausgabe.append(int(x)),
                 "text": lambda s: ausgabe.extend(ord(c) for c in s), "zahl": zahl, "zufall": zufall,

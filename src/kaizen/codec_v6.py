@@ -587,6 +587,20 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
             fail("INAT outside the field")
         stack.append(int(inputs[index]))
 
+    # -- Wirt (Owner-Freigabe 13.12.2026 12:08 MEZ, „3 hostcall freigeben“): Katalog kaizen.fremd/1 ---------------------
+    elif name == "HOSTCALL":
+        from .fremd import FremdFehler, aufrufen, wirkung
+
+        kennung = pop()
+        stelle = wirkung(kennung)
+        if stelle is None:
+            fail(f"HOSTCALL: unknown id {kennung}")
+        argumente = [pop() for _ in range(stelle[0])][::-1]
+        try:
+            stack.append(aufrufen(kennung, argumente))
+        except FremdFehler as fehler:
+            fail(str(fehler))
+
     # -- Gleitkomma einfacher Genauigkeit ------------------------------------
     elif name == "F32DEMOTE":
         fpush(demote_to_float32(fpop()))

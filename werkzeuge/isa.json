@@ -1011,6 +1011,15 @@
       "nimmt": 0,
       "gibt": 1,
       "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
+    },
+    {
+      "name": "HOSTCALL",
+      "nummer": 128,
+      "code": "111111110000000",
+      "bits": 15,
+      "nimmt": 1,
+      "gibt": 0,
+      "gruppe": "Wirt (Fremdfunktionen, Katalog kaizen.fremd/1)"
     }
   ],
   "beispiele": [

@@ -59,7 +59,7 @@ function seiteZeigen(name) {
   });
   try { localStorage.setItem('kaizenSeite', name); } catch (e) { /* ohne Speicher gilt die Werkstatt */ }
   if (name === 'beispiele') vcaBeispieleLaden();
-  if (name === 'programme') { ablageLaden(); zenithKibLaden(); }
+  if (name === 'programme') { ablageLaden(); wirtKibLaden(); }
   if (name === 'pruefen') { prueferLaden(); zieleLaden(); }
   if (name === 'werkzeuge') kizWzLaden();
   if (name === 'hilfe') hilfeZeigen(seiteZeigen.hilfe || 'werkstatt');
@@ -245,7 +245,7 @@ function seitenInit() {
       ziele.append(o);
     }
     const m = stand && stand.anschluesse && stand.anschluesse.modell;
-    setText('job-anschluss', !stand ? 'Am ZENITH-Kern: der Auftrag läuft über den Entwurf des Kerns.'
+    setText('job-anschluss', !stand ? 'Am Wirtsprogramm: der Auftrag läuft über dessen Entwurf.'
       : m.angeschlossen ? `Modell (optional): ${m.modell} unter ${m.adresse}` : `Modell (optional): ${m.grund}`);
     let gemerkt = new URLSearchParams(location.search).get('seite') || '';
     if (!gemerkt) { try { gemerkt = localStorage.getItem('kaizenSeite') || ''; } catch (e) { gemerkt = ''; } }
