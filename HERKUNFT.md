@@ -1,6 +1,6 @@
 # Herkunft und Lizenz je Datei
 
-Erzeugt von `module/kaizen/tools/sdk_bauen.py`, Paketversion 0.5.0. Jede Datei dieses Pakets stammt aus dem
+Erzeugt von `module/kaizen/tools/sdk_bauen.py`, Paketversion 0.5.1. Jede Datei dieses Pakets stammt aus dem
 KAIZEN-Modul oder ist daraus erzeugt und steht unter Apache-2.0; es geht keine Datei fremder Herkunft mit.
 `LICENSE` ist der unveränderte Apache-2.0-Text. Quelltext trägt die Kennung `SPDX-License-Identifier` im
 Dateikopf und einheitliche Zeilenenden, Datenvertrags-Kennungen tragen den Namensraum des Pakets; sonst
@@ -10,7 +10,7 @@ entspricht er der Quelle (`kaizen/…` ist der Paketordner der Modulquelle). Die
 |---|---|---|---|
 | `.gitattributes` | `module/kaizen/sdk/.gitattributes` | Apache-2.0 | `801854d1b37b4c15edc6b0af7357cfd2ad1779d4fc82da92cf82a268253f0208` |
 | `.gitignore` | `module/kaizen/sdk/.gitignore` | Apache-2.0 | `f6c721a45d02380ea5c8da4a45e34748235691d87cdf340c7df8ff2d8cea0994` |
-| `CHANGELOG.md` | `module/kaizen/sdk/CHANGELOG.md` | Apache-2.0 | `c19d8970f0a6ea0dc73e5fb9e49d69abaf6a8ca752693c3d80a2465add4f4881` |
+| `CHANGELOG.md` | `module/kaizen/sdk/CHANGELOG.md` | Apache-2.0 | `734cd656d075c77538e2ad907276339d0b8135a4194abc5e376b983c4fe9c80e` |
 | `CONTRIBUTING.md` | `module/kaizen/sdk/CONTRIBUTING.md` | Apache-2.0 | `a624123e7e7139b74fed3f5a474884f85371ff32818ab76be95a33df3a1443a8` |
 | `LICENSE` | `module/kaizen/sdk/LICENSE` | Apache-2.0 | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
 | `MANIFEST.in` | `module/kaizen/sdk/MANIFEST.in` | Apache-2.0 | `9b55cce5aefc9673fb105b0b64f6131e5e591b83717482320158672ec130557a` |
@@ -19,27 +19,28 @@ entspricht er der Quelle (`kaizen/…` ist der Paketordner der Modulquelle). Die
 | `beispiele/01_bitcode_weg.py` | `module/kaizen/docs/sdk/beispiele/01_bitcode_weg.py` | Apache-2.0 | `fae64d68c9170a8da30b1b4f813e59731fbb42f92de9aa081940bc399140e277` |
 | `beispiele/02_agentendienst.py` | `module/kaizen/docs/sdk/beispiele/02_agentendienst.py` | Apache-2.0 | `e1b3b07118aef770907fa07397f53b34f3813563a99b667d789e464432a6a53a` |
 | `beispiele/03_eigener_wirt.py` | `module/kaizen/docs/sdk/beispiele/03_eigener_wirt.py` | Apache-2.0 | `18ffae3aafeccb821b3dcb6c9be36a08c09e14bbb02bd60b6b9a55f8aac6d11c` |
-| `docs/ARCHITEKTUR.md` | `module/kaizen/docs/ARCHITEKTUR.md` | Apache-2.0 | `9b74e1915b31d702ff7bcbf2f65d27b59426e3cdc7250d071a55d3bf9f44c35a` |
-| `docs/PROGRAMMIERJOB.md` | `module/kaizen/docs/PROGRAMMIERJOB.md` | Apache-2.0 | `c3b3c0bb731aee78bc8ab2cc2c968bd0af88c58fc062da989367098b7c8ba908` |
-| `docs/SCHNITTSTELLEN.md` | `module/kaizen/docs/SCHNITTSTELLEN.md` | Apache-2.0 | `9c2bef64fbdf839f65c6a1ceaa6dfab8df9e8865e53cf0de123a240892dc0af9` |
+| `docs/ARCHITEKTUR.md` | `module/kaizen/docs/ARCHITEKTUR.md` | Apache-2.0 | `d6c895e23f97a2d06d14bc51f12e82af43620ceb70752d680db12194b6bbf8cf` |
+| `docs/PROGRAMMIERJOB.md` | `module/kaizen/docs/PROGRAMMIERJOB.md` | Apache-2.0 | `74a968604fa3fedcc01d5a8fd919237749b946226871da461a17e545c5041585` |
+| `docs/SCHNITTSTELLEN.md` | `module/kaizen/docs/SCHNITTSTELLEN.md` | Apache-2.0 | `8a80cc3f4b1f2bfd909ae1c3e5acf0ac277424598784a354b00535730a3792e4` |
 | `docs/sdk/API.md` | `module/kaizen/docs/sdk/API.md` | Apache-2.0 | `2424153c6e814820689e3b18f19eb710fd9bdd6db4e050e10295275535ad056d` |
 | `docs/sdk/CLI.en.md` | `module/kaizen/docs/sdk/CLI.en.md` | Apache-2.0 | `6428509e2cd5624aebabf75eae3ce9c310ed5d58c97ab8dc9edf70ad99cdd053` |
 | `docs/sdk/CLI.md` | `module/kaizen/docs/sdk/CLI.md` | Apache-2.0 | `f483910875e5801e6d08025dbb1125c80e700e44f5f14012020611dd03275d59` |
 | `docs/sdk/ISA.md` | `module/kaizen/docs/sdk/ISA.md` | Apache-2.0 | `fd96cb907bb6d91a71a4f8fcd766214f9c7dd8770516db87d0a3b16a95d1eb70` |
 | `docs/sdk/WERKZEUGE.md` | `module/kaizen/docs/sdk/WERKZEUGE.md` | Apache-2.0 | `042dc8a24faea8315bfd59b3d43caa696abb4d6856146ad78a3aa5be0ad603f4` |
 | `docs/sdk/ZIELMATRIX.md` | `module/kaizen/docs/sdk/ZIELMATRIX.md` | Apache-2.0 | `c2e34d7e13e852e806fb058978edee4764f28f2711ebd2a6ac2bae4a0a78a50b` |
-| `pyproject.toml` | `module/kaizen/sdk/pyproject.toml` | Apache-2.0 | `22d49f3cf3818c1425825f8587ef12c225694670a1d9c30937031827c17d8819` |
-| `src/kaizen/__init__.py` | `kaizen/__init__.py` | Apache-2.0 | `3b95c8efc443c72fbedc4a0d9d7da8b567a49375d9a06e85e58f52460fc40192` |
+| `pyproject.toml` | `module/kaizen/sdk/pyproject.toml` | Apache-2.0 | `cf37571f680efa0513789b70212a4d81cba68547310654ee9e97ef4b8c7cf04c` |
+| `src/kaizen/__init__.py` | `kaizen/__init__.py` | Apache-2.0 | `1f53981949cfc998b0d497be592bac507560209a62e20a39ce6e72a006d5dbf3` |
 | `src/kaizen/__main__.py` | `kaizen/__main__.py` | Apache-2.0 | `abc5e2f946f5ac5f537fa23560bc2c56b47698a3bdf040c1030631c7f7a48ab0` |
 | `src/kaizen/_basis.py` | `kaizen/_basis.py` | Apache-2.0 | `c24a5cd0d8b6a1247af1c8e594e8cce526f4909ff7c2a36d19c86fc17864f3fe` |
 | `src/kaizen/_bitstrom.py` | `kaizen/_bitstrom.py` | Apache-2.0 | `6d1a94dc6c3154646e9f156d4b89346ced3f5cad412512bcc615c539acd11163` |
+| `src/kaizen/absenken.py` | `kaizen/absenken.py` | Apache-2.0 | `289c7e5e78e8eb7212fbe40461923302faa63a8295e754d867db5ba5db0d2512` |
 | `src/kaizen/agentenwerkzeuge.py` | `kaizen/agentenwerkzeuge.py` | Apache-2.0 | `9e30164e729f61716f04c8dd16d2105c0a62e9b70b9184e54af6535b60e1533f` |
 | `src/kaizen/aufschluesselung.py` | `kaizen/aufschluesselung.py` | Apache-2.0 | `7d7a07f6fbe7c50f4bc6a116890b17d691720670589a3e97a826c83a83d25a7b` |
 | `src/kaizen/beispiele.py` | `kaizen/beispiele.py` | Apache-2.0 | `710f2b9ebadec5b53a8c0addbdf0941816444bf5498b556c52e99ce5efcc1785` |
 | `src/kaizen/beispiele_struktur.py` | `kaizen/beispiele_struktur.py` | Apache-2.0 | `ce552d070f41abd37379b13c518bbaeac89939005ee2228e01aa1ac962eeb1b9` |
 | `src/kaizen/bibliothek.py` | `kaizen/bibliothek.py` | Apache-2.0 | `d671b798afb18be267ae985b10798a0b14210c8f97a07407369774835bb5929c` |
 | `src/kaizen/binaries.py` | `kaizen/binaries.py` | Apache-2.0 | `54354eac36d38e942d16a870086d8e577917f0e885e07537c36edabd49af0107` |
-| `src/kaizen/bitcode.py` | `kaizen/bitcode.py` | Apache-2.0 | `7904fefbdc2f368d4a7ec41a85d9361ab15f26e89a58f4e5da9c4ae805d5b753` |
+| `src/kaizen/bitcode.py` | `kaizen/bitcode.py` | Apache-2.0 | `dcb5645640786527254b9b7aecc6b0f3163f37bbd7dfb166c380a63173cc09e3` |
 | `src/kaizen/cli.py` | `kaizen/cli.py` | Apache-2.0 | `a2f781c337cf42733c1c806c21c54ded8b12407e865a57361d96072415161c7a` |
 | `src/kaizen/cli_texte.py` | `kaizen/cli_texte.py` | Apache-2.0 | `001a3f71a1c0be7880c446f0077efc499cf087f80f555e76a5e5d693984f55c6` |
 | `src/kaizen/codec_v6.py` | `kaizen/codec_v6.py` | Apache-2.0 | `cd818e1394ec3ed4ec6b6b02b56b26a46eccb7076c3efad227a6472fd4f4d18c` |
@@ -64,15 +65,15 @@ entspricht er der Quelle (`kaizen/…` ist der Paketordner der Modulquelle). Die
 | `src/kaizen/ki.py` | `kaizen/ki.py` | Apache-2.0 | `7f6dc5c9ae265d52d1abe91781cb5cfe272132ec3ee67aad398d1888b1750b8c` |
 | `src/kaizen/lesbar.py` | `kaizen/lesbar.py` | Apache-2.0 | `43e6bc8eaa29c7ef6524f431f026d83b2731a3425efb9b2f76e0b44834ff4419` |
 | `src/kaizen/meldungen_en.py` | `kaizen/meldungen_en.py` | Apache-2.0 | `0a55cbf74861a8462d912e2e5cd8888c6447242bc0feba5f0b56a145c4e862d6` |
-| `src/kaizen/nativ/kaizen_vm.dll` | `erzeugt: kaizen.vm_nativ.bauen(linux_quer=False) aus module/kaizen/nativ/vm/kaizen_vm.cpp` | Apache-2.0 | `c100e16fba7d9ff0bc345149ee8523821b393c4700238af8afdbd2d3d9a2a9ea` |
+| `src/kaizen/nativ/kaizen_vm.dll` | `erzeugt: kaizen.vm_nativ.bauen(linux_quer=False) aus module/kaizen/nativ/vm/kaizen_vm.cpp` | Apache-2.0 | `1b8e95e1f2c7c0a91381cd17b96029c1d05332309e5eb8c329e3b5e6f574bc08` |
 | `src/kaizen/nativ/libkaizen_vm.so` | `erzeugt: kaizen.vm_nativ.bauen(linux_quer=True) aus module/kaizen/nativ/vm/kaizen_vm.cpp` | Apache-2.0 | `1f388ea3b9807d40a23d74c9395320b85b7010ca1f1a19a9ab68f938554f44ee` |
-| `src/kaizen/programmierjob.py` | `kaizen/programmierjob.py` | Apache-2.0 | `ed2ba280e0e933a4639d4815fbf9d63b25b36dd438c5161c3bce8062ab201ace` |
+| `src/kaizen/programmierjob.py` | `kaizen/programmierjob.py` | Apache-2.0 | `6ca4c05ce9a2332fe3a810b0fcc6652df5dc8aa117be31ff1a62c3404a6fe992` |
 | `src/kaizen/rahmen.py` | `kaizen/rahmen.py` | Apache-2.0 | `f96ac74bdef1f145ae35dc034fe25f8d1ff13d17fc39b2510a6b0333c9f24b2f` |
 | `src/kaizen/registers.py` | `kaizen/registers.py` | Apache-2.0 | `45f219e28a5bfb13419cf213dff23667d889cfc09bd044182b8067aef29d8ce4` |
 | `src/kaizen/seitenstruktur.py` | `kaizen/seitenstruktur.py` | Apache-2.0 | `0e4d52084d59021559468a8e2a8d73c3ae8c773f4fe388920f37cf9245c46153` |
 | `src/kaizen/semantik.py` | `kaizen/semantik.py` | Apache-2.0 | `e399e555a92b5a1df9bcc8f72ac44b14ee1b1437ee8de51ba94621a94f21486f` |
 | `src/kaizen/shell_targets.py` | `kaizen/shell_targets.py` | Apache-2.0 | `803df340d17b055926f77a8b205f2fd39789eb9ae593575c64cf8286c2b90499` |
-| `src/kaizen/struktur.py` | `kaizen/struktur.py` | Apache-2.0 | `ed4a5117cdfd5896ee4e02d23f45ac75cbc04a06e6cbf734a5d98c55a2c16d97` |
+| `src/kaizen/struktur.py` | `kaizen/struktur.py` | Apache-2.0 | `393c029479075573be0e9a8f7cfc75baf933a19d0aa8cccecc157e894047bff6` |
 | `src/kaizen/targets.py` | `kaizen/targets.py` | Apache-2.0 | `be2d9d7da351d29cb499aface6e99ca4a4391e52b700e45251da307d1a9eed67` |
 | `src/kaizen/verifier.py` | `kaizen/verifier.py` | Apache-2.0 | `a69c6862d1fe3985b07c668874c73b77468df08d3545eef53cfa8aa2dcc34d6e` |
 | `src/kaizen/vm_nativ.py` | `kaizen/vm_nativ.py` | Apache-2.0 | `5f31884ccf1a54c6a6f720f73c7cd16236e527eae971ae8ca3bb0d1b9c8977e0` |

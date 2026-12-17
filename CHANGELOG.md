@@ -2,6 +2,14 @@
 
 Änderungen des KAIZEN-SDK, neueste Version zuerst. Pakete und Dokumentation: https://threadcore.de/kaizen/.
 
+## Fassung vom 16.12.2026 (Modulversion 0.5.1)
+
+Neuer Modus `sammlungen` im strukturierten KAIZEN.
+
+- Neu: Modus `sammlungen` (`struktur.befehle(..., sammlungen=True)`): Folgen (Listen, Tupel), Text, Typprüfungen mit `isinstance` und `type`, Comprehensions, Teilbereiche und die ganzzahligen Eingebauten darüber werden vor der Übersetzung in die Teilmenge des Modus `listen` umgeschrieben (neues Modul `absenken`). Es gibt keine neuen Befehle; ohne den Modus bleibt jedes Programm bytegleich.
+- Schneller: Das Dekodieren von Bitcode merkt sich die zuletzt dekodierten Container (höchstens 8); jeder Aufruf bekommt eine eigene Kopie, Fehler werden nicht gemerkt. Das Ergebnis ist unverändert.
+- Unverändert: Befehlssatz v6, Bitcode-Kodierung und Containerversion.
+
 ## Fassung vom 13.12.2026 (Modulversion 0.5.0)
 
 Neuer Befehl HOSTCALL, Gleitkomma und Listen im strukturierten KAIZEN.

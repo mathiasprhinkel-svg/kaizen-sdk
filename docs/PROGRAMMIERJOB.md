@@ -122,3 +122,8 @@ Geht ein gefordertes Ziel nicht, endet der Job nie nur mit einem Fehler (Owner: 
 | Chat-Programmierauftrag im Hauptkern (C956) | offen: Abnahme nach Kernneustart und Owner-Test „ohne Rückfrage“ |
 | Werkstatt-Weg v6 im laufenden Kern | C780.1 erledigt 0.9.87: `werkstatt.packen`/`ausfuehren`/`klartext`, der Job nutzt dieselben Funktionen; offen: Studio- und Endpunktweg im laufenden Kern (nur auf Funktionsebene geprüft) |
 
+
+
+## Zahlen in Testfällen
+
+`inputs` ist eine Liste. Eingaben und Sollwerte müssen ganze Zahlen darstellen. Wahrheitswerte und Nachkommastellen ungleich null führen zu einem Fehler. Für JavaScript werden große Eingaben als Dezimaltext an BigInt übergeben.

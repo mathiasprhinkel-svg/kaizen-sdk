@@ -566,6 +566,12 @@ def ziel_waehlen(uebersicht: dict[str, Any], gewuenscht: str, *, ohne_eingaben: 
 
 
 # --------------------------------------------------------------------------- Testfälle und Rundreise
+def _testzahl(v: Any) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, str, float)) or (isinstance(v, float) and not v.is_integer()):
+        raise ValueError("Testfall verlangt ganze Zahlen")
+    return int(v)
+
+
 def _testfaelle(roh: Any) -> list[dict[str, Any]]:
     if not isinstance(roh, list) or not roh:
         raise ValueError("'testfaelle' muss eine nicht leere Liste sein: [{'inputs': [...], 'expected': [...]}]")
@@ -577,7 +583,9 @@ def _testfaelle(roh: Any) -> list[dict[str, Any]]:
         if not isinstance(erwartet, list):
             raise ValueError(f"Testfall {i}: 'expected' (erwartete Ausgabe) fehlt")
         eingaben = fall.get("inputs", fall.get("eingaben", []))
-        aus.append({"inputs": [int(v) for v in eingaben or []], "expected": [int(v) for v in erwartet],
+        if not isinstance(eingaben, list):
+            raise ValueError(f"Testfall {i}: 'inputs' muss eine Liste sein")
+        aus.append({"inputs": [_testzahl(v) for v in eingaben], "expected": [_testzahl(v) for v in erwartet],
                     **({"text": True} if fall.get("text") is True else {})})
     return aus
 
@@ -908,7 +916,7 @@ def _ausfuehren_und_vergleichen(name: str, quelle: str, ordner: Path, vm: list[d
 
         def befehl(e: list[int]) -> tuple[list[str], str | None]:
             return [knoten, "-"], (quelle.replace("export function", "function")
-                                   + f"\nconsole.log(JSON.stringify(kaizenProgram({json.dumps(e)}.map(BigInt)).output.map(String)));\n")
+                                   + f"\nconsole.log(JSON.stringify(kaizenProgram({json.dumps(list(map(str, e)))}.map(BigInt)).output.map(String)));\n")
 
         def erwartet(a: list[int]) -> Any:
             return a

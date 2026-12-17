@@ -8,7 +8,7 @@ freie) Rechenkern-ISA mit 6 Instruktionen; wird schrittweise erweitert
 Eigenständiges Modul mit eigener Version, dokumentiert in ADR-0085 mit
 demselben Umfang wie jede andere reale Änderung (Tests, Version, Docs)."""
 #: Modulversion; Quelle ist `module/kaizen/modul.kiz` (Gleichheit prüft `tests/test_kaizen_ki_vertrag.py`)
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 from .isa import (
     INSTRUCTIONS,

@@ -117,8 +117,7 @@ ab 64: 0 bzw. 0/-1); vorher meldete sie unter 0 und über 4096 einen Laufzeitfeh
 
 ## Befehl HOSTCALL: Fremdfunktionen des Wirts
 
-Owner-Freigabe 13.12.2026 12:08 MEZ, wörtlich „3 hostcall freigeben“ (zum Entwurf
-ADR-1265; Entwurf archiviert in `docs/archive/ENTWUERFE-VOR-0.12.92.uds7`). Ein Befehl in der Escape-Gruppe `0x80` (15 Bit, ohne Operand).
+Ein Befehl in der Escape-Gruppe `0x80` (15 Bit, ohne Operand).
 Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
 
 | Befehl | Nummer | Stapel | Bedeutung |

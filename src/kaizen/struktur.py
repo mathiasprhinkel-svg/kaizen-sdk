@@ -1478,7 +1478,7 @@ class _Uebersetzer:
 
 
 def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
-                gleitkomma: bool = False) -> list[str]:
+                gleitkomma: bool = False, sammlungen: bool = False) -> list[str]:
     """Quelle (Python-Teilmenge) -> KAIZEN-Assembler mit Marken (Eingabe für `beispiele.uebersetzen`).
 
     ZEN-122-Nachtrag (QA): `python_division` ist bewusst ausgeschaltet vorgegeben.
@@ -1489,7 +1489,13 @@ def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool =
     im Heap -- `[a, b]`, `[e] * n`, Listen als Parameter, `x[i]` mit Grenzprüfung, `len(x)`, `for v in x`; ohne neue
     Befehle (LOADI/STOREI), ohne `listen` bleibt jedes Programm bitgleich. `gleitkomma` (VERSUCH, aus vorgegeben):
     Grundrechnung über die F-Befehle der ISA v6 -- das Ergebnis läuft nur über `codec_v6.run_v6`, nicht über
-    `pack_bitcode`/`run_bitcode` (v5)."""
+    `pack_bitcode`/`run_bitcode` (v5). `sammlungen` (aus vorgegeben, Owner 15.12.2026 17:1x, schließt `listen` ein): Folgen,
+    Text, Typprüfungen und Comprehensions -- `absenken` schreibt die Quelle vorher in die Teilmenge des Modus listen um, ohne
+    neue Befehle; ohne `sammlungen` bleibt jedes Programm bitgleich (LEHRE 478)."""
+    if sammlungen:
+        from .absenken import absenken
+
+        quelle, listen = absenken(quelle), True
     try:
         baum = ast.parse(quelle)
     except SyntaxError as fehler:
@@ -1498,11 +1504,12 @@ def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool =
 
 
 def befehle(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
-            gleitkomma: bool = False) -> list[str]:
+            gleitkomma: bool = False, sammlungen: bool = False) -> list[str]:
     """Quelle -> fertige KAIZEN-Instruktionen (Marken aufgelöst)."""
     from .isa_v5 import assemble_v5
 
-    return assemble_v5(uebersetzen(quelle, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma))
+    return assemble_v5(uebersetzen(quelle, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma,
+                                   sammlungen=sammlungen))
 
 
 # ---------------------------------------------------------------------- Gegenprobe mit echtem Python

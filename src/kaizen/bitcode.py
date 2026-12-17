@@ -20,6 +20,7 @@ Zielstrukturen (Targets) werden AUS dem Bitcode erzeugt:
 """
 from __future__ import annotations
 
+import threading
 from typing import Any, Callable
 
 from .container import MAGIC, PART_ISA, checksum, pack_container, unpack_container
@@ -32,6 +33,12 @@ BITCODE_MAGIC = MAGIC
 BITCODE_ISA_VERSION = 5
 #: die Registerbefehle der Grund-ISA und die Breite in Bit je 2-Bit-Breitencode (`registers.WIDTH_BITS`/`WIDTH_CODE`)
 REGISTERBEFEHLE = frozenset({"RALLOC", "RFREE", "RLOAD", "RSTORE"})
+# Zuletzt dekodierte Container (Bitcode -> Instruktionen): jedes Ziel dekodiert selbst, `wirt_bibliothek.ziele_von` übersetzt
+# denselben Bitcode in rund 20 Ziele -- gemessen 15.12.2026 waren 40 % seiner Zeit dieselbe Dekodierung. Das Ergebnis ist
+# eine Liste von Zeichenketten; jeder Aufruf bekommt eine eigene Kopie, Fehler werden nicht gemerkt.
+_ENTPACKT_MAX = 8
+_entpackt: dict[bytes, tuple[str, ...]] = {}
+_entpackt_sperre = threading.Lock()
 REGISTERBITS = {WIDTH_CODE[breite]: WIDTH_BITS[breite] for breite in WIDTH_CODE}
 
 
@@ -68,11 +75,21 @@ def unpack_bitcode(bitcode: bytes) -> list[str]:
     """
     from .codec_v6 import decode_program_v6
 
+    schluessel = bytes(bitcode)
+    with _entpackt_sperre:
+        gemerkt = _entpackt.get(schluessel)
+    if gemerkt is not None:
+        return list(gemerkt)
     container = unpack_container(bitcode, expect=PART_ISA)
     if container.version != BITCODE_ISA_VERSION:
         raise KaizenDecodeError(
             f"unsupported KAIZEN ISA version {container.version} (expected {BITCODE_ISA_VERSION})")
-    return decode_program_v6(container.payload)
+    programm = decode_program_v6(container.payload)
+    with _entpackt_sperre:
+        if len(_entpackt) >= _ENTPACKT_MAX:
+            _entpackt.pop(next(iter(_entpackt)))
+        _entpackt[schluessel] = tuple(programm)
+    return programm
 
 
 def as_isa(data: bytes) -> bytes:
