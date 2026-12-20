@@ -29,6 +29,10 @@ class _Grenzen(ctypes.Structure):
     _fields_ = [(n, ctypes.c_uint32) for n in ("max_schritte", "stapel", "aufrufe", "speicher_zellen", "ausgaben", "heap_bloecke")]
 
 
+class _Wirt(ctypes.Structure):
+    _fields_ = [("groesse", ctypes.c_uint32), ("dateiwurzel", ctypes.c_char_p)]
+
+
 class _Ausgabe(ctypes.Structure):
     _fields_ = [("werte", ctypes.POINTER(ctypes.c_int64)), ("kapazitaet", ctypes.c_uint32), ("anzahl", ctypes.c_uint32),
                 ("fehler", ctypes.c_int32), ("pc", ctypes.c_uint32), ("schritte", ctypes.c_uint32), ("meldung", ctypes.c_char_p)]
@@ -84,7 +88,7 @@ def bauen(ziel: Path, *, cxx: list[str] | None = None, linux_quer: bool = False)
             befehl += ["-static", "-static-libgcc", "-static-libstdc++"]
         elif os.name != "nt":
             befehl += ["-fPIC"]
-    befehl += ["-std=c++17", "-O2", "-g0", "-s", "-shared", "-DKAIZEN_VM_DLL", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra",
+    befehl += ["-std=c++17", "-O2", "-g0", "-s", "-shared", "-DKAIZEN_VM_DLL", "-DKAIZEN_VM_DATEI", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra",
                "-Werror", str(QUELLE / "kaizen_vm.cpp"), "-o", str(datei)]
     lauf = subprocess.run(befehl, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, check=False)
     if lauf.returncode != 0:
@@ -110,6 +114,13 @@ class NativeVm:
                                           ctypes.POINTER(_Grenzen), ctypes.POINTER(_Befehl), ctypes.c_uint32, ctypes.c_void_p,
                                           ctypes.c_size_t, ctypes.POINTER(_Ausgabe)]
         lib.kaizen_ausfuehren.restype = ctypes.c_int
+        # Fähigkeit datei (HOSTCALL 16 bis 18): nur Bibliotheken, die mit Dateizugang gebaut sind; ältere kennen die Namen nicht
+        self.dateizugang = False
+        if hasattr(lib, "kaizen_vm_datei") and hasattr(lib, "kaizen_ausfuehren_wirt"):
+            lib.kaizen_vm_datei.restype = ctypes.c_uint32
+            lib.kaizen_ausfuehren_wirt.argtypes = [*lib.kaizen_ausfuehren.argtypes, ctypes.POINTER(_Wirt)]
+            lib.kaizen_ausfuehren_wirt.restype = ctypes.c_int
+            self.dateizugang = bool(lib.kaizen_vm_datei())
         self._arbeit: dict[tuple, ctypes.Array] = {}
 
     def grenzen(self, **aenderungen: int) -> _Grenzen:
@@ -122,7 +133,15 @@ class NativeVm:
     def arbeitsbedarf(self, **grenzen: int) -> int:
         return int(self._lib.kaizen_arbeitsbedarf(ctypes.byref(self.grenzen(**grenzen))))
 
-    def ausfuehren(self, bitcode: bytes, eingaben: list[int] | tuple[int, ...] = (), **grenzen: int) -> Lauf:
+    def ausfuehren(self, bitcode: bytes, eingaben: list[int] | tuple[int, ...] = (), *, dateiwurzel: str | os.PathLike | None = None,
+                   **grenzen: int) -> Lauf:
+        """Ein Lauf. `dateiwurzel`: Ordner für die Fähigkeit datei (HOSTCALL 16 bis 18); ohne sie liefert jeder dieser
+        Aufrufe -1. Eine Bibliothek ohne Dateizugang weist eine Dateiwurzel ab, statt sie still zu übergehen."""
+        wurzel = None
+        if dateiwurzel is not None and os.fspath(dateiwurzel) != "":
+            if not self.dateizugang:
+                raise RuntimeError("kaizen_vm: diese Bibliothek ist ohne Dateizugang gebaut")
+            wurzel = os.path.abspath(os.fspath(dateiwurzel)).encode("utf-8")
         g = self.grenzen(**grenzen)
         schluessel = tuple(getattr(g, n) for n, _ in _Grenzen._fields_)
         bedarf = int(self._lib.kaizen_arbeitsbedarf(ctypes.byref(g)))
@@ -136,8 +155,13 @@ class NativeVm:
         ein = (ctypes.c_int64 * max(1, len(eingaben)))(*[_i64(v) for v in eingaben])
         werte = (ctypes.c_int64 * max(1, g.ausgaben))()
         aus = _Ausgabe(werte, g.ausgaben, 0, 0, 0, 0, None)
-        rc = self._lib.kaizen_ausfuehren(bitcode, len(bitcode), ein, len(eingaben), ctypes.byref(g), puffer, zahl,
-                                         ctypes.cast(arbeit, ctypes.c_void_p), ctypes.sizeof(arbeit), ctypes.byref(aus))
+        argumente = (bitcode, len(bitcode), ein, len(eingaben), ctypes.byref(g), puffer, zahl,
+                     ctypes.cast(arbeit, ctypes.c_void_p), ctypes.sizeof(arbeit), ctypes.byref(aus))
+        if wurzel is None:
+            rc = self._lib.kaizen_ausfuehren(*argumente)
+        else:
+            wirt = _Wirt(ctypes.sizeof(_Wirt), wurzel)
+            rc = self._lib.kaizen_ausfuehren_wirt(*argumente, ctypes.byref(wirt))
         return Lauf(FEHLERNAMEN.get(rc, str(rc)), [werte[i] for i in range(aus.anzahl)], aus.schritte,
                     (aus.meldung or b"").decode("utf-8", "replace"))
 

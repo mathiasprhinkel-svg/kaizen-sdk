@@ -57,6 +57,8 @@ VORLAGEN: dict[str, str] = {
         "HOSTCALL at position {}: id {} is not in the catalogue kaizen.fremd/1",
     "HOSTCALL an Stelle {}: Fähigkeit {} nicht erlaubt (nur rein)":
         "HOSTCALL at position {}: capability {} not allowed (only pure)",
+    "HOSTCALL an Stelle {}: Fähigkeit {} nicht erlaubt (erlaubt: {})":
+        "HOSTCALL at position {}: capability {} not allowed (allowed: {})",
     "{} HOSTCALL mit konstanter Kennung aus kaizen.fremd/1: {}":
         "{} HOSTCALL with a constant id from kaizen.fremd/1: {}",
     "kein durch null teilender Pfad bis Schranke {} gefunden ({} Pfadstücke dort abgeschnitten{})":

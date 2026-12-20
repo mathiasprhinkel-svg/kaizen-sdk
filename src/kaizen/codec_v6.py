@@ -195,7 +195,7 @@ class _Heap:
 
 def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
            max_steps: int = 1_000_000, memory_cells: int = 65536,
-           max_call_depth: int = 4096) -> RunResultV6:
+           max_call_depth: int = 4096, dateiwurzel: Any = None) -> RunResultV6:
     """Die v6-VM. Für ein Programm ohne erweiterte Instruktionen verhält
     sie sich wie `run_v5` -- ein Test vergleicht beide Ausgaben."""
     parsed = validate_program_v6(instructions)
@@ -239,7 +239,8 @@ def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
             # zehnten Instruktion auffällt.
             pc = _run_extended(name, stack=stack, calls=calls, mem=mem, heap=heap,
                                pc=pc, fail=fail, memory_cells=memory_cells,
-                               max_call_depth=max_call_depth, program_length=len(parsed), inputs=inputs)
+                               max_call_depth=max_call_depth, program_length=len(parsed), inputs=inputs,
+                               dateiwurzel=dateiwurzel)
             continue
 
         # --- Basisbefehle (Semantik identisch zu v5) -----------------------
@@ -371,7 +372,7 @@ def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
 def _run_extended(name: str, *, stack: list[int], calls: list[int],
                   mem: dict[int, int], heap: "_Heap", pc: int, fail: Any,
                   memory_cells: int, max_call_depth: int, program_length: int,
-                  inputs: Any = ()) -> int:
+                  inputs: Any = (), dateiwurzel: Any = None) -> int:
     """Eine erweiterte Instruktion ausführen; gibt den neuen `pc` zurück.
 
     Der Zustand kommt **ausdrücklich** herein, nicht über `locals()`:
@@ -589,13 +590,33 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
 
     # -- Wirt (Owner-Freigabe 13.12.2026 12:08 MEZ, „3 hostcall freigeben“): Katalog kaizen.fremd/1 ---------------------
     elif name == "HOSTCALL":
-        from .fremd import FremdFehler, aufrufen, wirkung
+        from .fremd import FremdFehler, aufrufen, eintrag, wirkung
 
         kennung = pop()
         stelle = wirkung(kennung)
         if stelle is None:
             fail(f"HOSTCALL: unknown id {kennung}")
         argumente = [pop() for _ in range(stelle[0])][::-1]
+        if eintrag(kennung)["faehigkeit"] == "datei":
+            # Fähigkeit datei (Owner 19.12.2026): Pfad und Daten sind Bytefolgen im Speicher; ohne `dateiwurzel` liefert
+            # jeder Aufruf -1. Regeln und Reihenfolge an einer Stelle: dateizugang.datei_aufruf.
+            from .dateizugang import datei_aufruf
+
+            def bytes_lesen(adresse: int, anzahl: int) -> bytes:
+                roh = bytearray()
+                for a in range(adresse, adresse + anzahl):
+                    roh.append((to_unsigned64(mem.get(check(a // 8), 0)) >> ((a % 8) * 8)) & 0xFF)
+                return bytes(roh)
+
+            def bytes_schreiben(adresse: int, daten: bytes) -> None:
+                for a, byte in enumerate(daten, adresse):
+                    index = check(a // 8)
+                    shift = (a % 8) * 8
+                    mem[index] = (to_unsigned64(mem.get(index, 0)) & ~(0xFF << shift)) | (byte << shift)
+
+            stack.append(datei_aufruf(eintrag(kennung)["name"], argumente, dateiwurzel, bytes_lesen, bytes_schreiben,
+                                      lambda adresse: check(adresse // 8), fail))
+            return pc + 1
         try:
             stack.append(aufrufen(kennung, argumente))
         except FremdFehler as fehler:

@@ -152,9 +152,13 @@ def kompakt(sprache: str = "de") -> str:
         "über OUT (hängt an die Ausgabeliste an). Keine Datei-, Netz- oder Systembefehle. Jedes Programm braucht HALT. "
         "Datenparallel: TID ist die Thread-Nummer (VM: 0), INCNT die Zahl der Eingaben, INAT liest das gemeinsame Feld an "
         "einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT). "
-        "HOSTCALL ruft eine Fremdfunktion des Wirts (Katalog kaizen.fremd/1, nur reine Funktionen): Stapel a1..an kennung -> "
+        "HOSTCALL ruft eine Fremdfunktion des Wirts (Katalog kaizen.fremd/1): Stapel a1..an kennung -> "
         "ergebnis, die Kennung als PUSHI unmittelbar davor (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; Gleitkomma als "
-        "Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler).",
+        "Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler). Diese sieben sind reine Funktionen. "
+        "Die Fähigkeit datei gibt es nur, wo der Aufrufer sie zulässt und der Wirt eine Dateiwurzel setzt: 16 datei.groesse "
+        "(pfad_adresse pfad_laenge -> Größe), 17 datei.lesen (pfad_adresse pfad_laenge puffer_adresse höchstens -> Anzahl), "
+        "18 datei.schreiben (pfad_adresse pfad_laenge puffer_adresse anzahl -> 0); Pfad und Daten sind Bytes im Speicher "
+        "(LOADB/STOREB), der Pfad ist relativ aus [A-Za-z0-9._-] und /, jeder Dateifehler ergibt -1.",
         f"SPEICHER: Zellen 0..{g['speicherzellen'] - 1}; LOAD/STORE mit fester Adresse 0..{g['operand_hoechstens']['LOAD'][0]}, "
         f"LOADI/STOREI mit Adresse vom Stapel (STOREI nimmt zuerst die Adresse, dann den Wert); Heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; Aufruftiefe höchstens {g['aufruftiefe']}; höchstens {g['instruktionen_hoechstens']} Instruktionen.",
@@ -200,9 +204,13 @@ def _kompakt_en() -> str:
         "if there is none), output only via OUT (appends to the output list). No file, network or system instructions. Every "
         "program needs HALT. Data parallel: TID is the thread number (VM: 0), INCNT the number of inputs, INAT reads the shared "
         "field at a position (VM: the input list; in the CUDA target the whole input field of all threads, row t starts at "
-        "TID*INCNT). HOSTCALL calls a foreign function of the host (catalogue kaizen.fremd/1, pure functions only): stack "
+        "TID*INCNT). HOSTCALL calls a foreign function of the host (catalogue kaizen.fremd/1): stack "
         "a1..an id -> result, the id as a PUSHI right before it (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; floating "
-        "point as bit pattern; NaN from non-NaN or infinity from finite arguments is a runtime error).",
+        "point as bit pattern; NaN from non-NaN or infinity from finite arguments is a runtime error). These seven are pure "
+        "functions. The capability datei (files) exists only where the caller allows it and the host sets a file root: 16 "
+        "datei.groesse (path_address path_length -> size), 17 datei.lesen (path_address path_length buffer_address at_most -> "
+        "count), 18 datei.schreiben (path_address path_length buffer_address count -> 0); path and data are bytes in memory "
+        "(LOADB/STOREB), the path is relative, made of [A-Za-z0-9._-] and /, every file error yields -1.",
         f"MEMORY: cells 0..{g['speicherzellen'] - 1}; LOAD/STORE with a fixed address 0..{g['operand_hoechstens']['LOAD'][0]}, "
         "LOADI/STOREI with the address from the stack (STOREI takes the address first, then the value); heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; call depth at most {g['aufruftiefe']}; at most {g['instruktionen_hoechstens']} instructions.",

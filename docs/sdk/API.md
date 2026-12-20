@@ -278,9 +278,9 @@ Instruktionsliste -> Bitcode-Container (ISA-Teil, mit Pr체fsumme); `klartext` h�
 
 Programm (ISA-Teil) in der VM ausf체hren. Mit erweiterten Befehlen 체ber `codec_v6.run_v6` (Owner 13.12.2026
 
-## `run_python_target(bitcode: 'bytes', *, inputs: 'list[int] | tuple[int, ...]' = ()) -> 'dict[str, Any]'`
+## `run_python_target(bitcode: 'bytes', *, inputs: 'list[int] | tuple[int, ...]' = (), dateiwurzel: 'Any' = None) -> 'dict[str, Any]'`
 
-Python-Target erzeugen, laden und ausf체hren (f체r Tests/Vergleich).
+Python-Target erzeugen, laden und ausf체hren (f체r Tests/Vergleich). `dateiwurzel` nur f체r Programme mit der
 
 ## `unpack_bitcode(bitcode: 'bytes') -> 'list[str]'`
 

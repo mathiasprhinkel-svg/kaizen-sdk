@@ -300,6 +300,179 @@ static int64_t kz_pop(kz_state *s) {
 """
 
 
+#: Fähigkeit datei im C-Kern (Owner 19.12.2026): nur in Programmen, die sie benutzen. POSIX-Funktionen (lstat, getpid)
+#: brauchen unter -std=c99 das Merkmal _POSIX_C_SOURCE vor der ersten Kopfdatei -- deshalb ein eigener Vorspann.
+_C_DATEI_VORSPANN = """#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+"""
+_C_DATEI = r'''
+/* Fähigkeit datei des Katalogs kaizen.fremd/1 (Kennungen 16 bis 18). Regeln wie dateizugang.py, Zeile für Zeile
+ * nachgebaut: Dateiwurzel vom Wirt (kz_dateiwurzel; mit main() aus KAIZEN_DATEIWURZEL), ohne sie liefert jeder Aufruf -1. */
+#include <sys/types.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <process.h>
+#define KZ_PID() ((long)_getpid())
+#else
+#include <unistd.h>
+#define KZ_PID() ((long)getpid())
+#endif
+#ifndef S_ISREG
+#define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
+#endif
+#ifndef S_ISDIR
+#define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+#endif
+#define KZ_DATEI_MAX 67108864LL
+#define KZ_PFAD_MAX 255
+static const char *kz_dateiwurzel = NULL;
+
+static int kz_bget(kz_state *s, int64_t a) {
+    if (a < 0 || a / 8 >= KZ_MEM) { s->error = "address outside memory"; return -1; }
+    return (int)(((uint64_t)s->mem[a / 8] >> ((a % 8) * 8)) & 0xFF);
+}
+static int kz_bset(kz_state *s, int64_t a, int v) {
+    uint64_t sh;
+    if (a < 0 || a / 8 >= KZ_MEM) { s->error = "address outside memory"; return -1; }
+    sh = (uint64_t)((a % 8) * 8);
+    s->mem[a / 8] = (int64_t)(((uint64_t)s->mem[a / 8] & ~((uint64_t)0xFF << sh)) | ((uint64_t)(v & 0xFF) << sh));
+    return 0;
+}
+/* 1 = der Pfad selbst ist eine Verknüpfung (Symlink; unter Windows jeder Analysepunkt, also auch Junctions) */
+static int kz_verknuepft(const char *p) {
+#ifdef _WIN32
+    DWORD at = GetFileAttributesA(p);
+    return at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    struct stat st;
+    return lstat(p, &st) == 0 && S_ISLNK(st.st_mode);
+#endif
+}
+/* 1 = der Teil vor dem ersten Punkt ist ein Windows-Gerätename */
+static int kz_geraet(const char *seg, size_t n) {
+    char k[5];
+    size_t i, m = 0;
+    while (m < n && seg[m] != '.') m++;
+    if (m < 3 || m > 4) return 0;
+    for (i = 0; i < m; i++) k[i] = (char)((seg[i] >= 'a' && seg[i] <= 'z') ? seg[i] - 32 : seg[i]);
+    k[m] = 0;
+    if (m == 3) return !strcmp(k, "CON") || !strcmp(k, "PRN") || !strcmp(k, "AUX") || !strcmp(k, "NUL");
+    return (!strncmp(k, "COM", 3) || !strncmp(k, "LPT", 3)) && k[3] >= '1' && k[3] <= '9';
+}
+/* Pfadregel: 1 = erlaubt */
+static int kz_pfad_ok(const char *rel, size_t n) {
+    size_t i, seg = 0;
+    if (n < 1 || n > KZ_PFAD_MAX) return 0;
+    for (i = 0; i <= n; i++) {
+        if (i == n || rel[i] == '/') {
+            if (i == seg || rel[i - 1] == '.' || kz_geraet(rel + seg, i - seg)) return 0;
+            seg = i + 1;
+        } else {
+            unsigned char c = (unsigned char)rel[i];
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return 0;
+        }
+    }
+    return 1;
+}
+/* voll = Wurzel + '/' + rel; 1 = erlaubt, 0 = abgelehnt (keine Wurzel, Pfadregel, Verknüpfung auf dem Weg) */
+static int kz_aufloesen(const char *rel, size_t n, char *voll, size_t cap) {
+    struct stat st;
+    size_t wl, i;
+    if (!kz_dateiwurzel || !kz_pfad_ok(rel, n)) return 0;
+    wl = strlen(kz_dateiwurzel);
+    while (wl > 1 && (kz_dateiwurzel[wl - 1] == '/' || kz_dateiwurzel[wl - 1] == '\\') && kz_dateiwurzel[wl - 2] != ':') wl--;
+    if (wl == 0 || wl + 1 + n + 1 > cap) return 0;
+    memcpy(voll, kz_dateiwurzel, wl);
+    voll[wl] = 0;
+    if (stat(voll, &st) != 0 || !S_ISDIR(st.st_mode) || kz_verknuepft(voll)) return 0;
+    voll[wl] = '/';
+    for (i = 0; i <= n; i++) {
+        if (i == n || rel[i] == '/') {
+            voll[wl + 1 + i] = 0;
+            if (kz_verknuepft(voll)) return 0;
+        }
+        if (i < n) voll[wl + 1 + i] = rel[i];
+    }
+    return 1;
+}
+static int64_t kz_datei_groesse(const char *voll) {
+    struct stat st;
+    if (stat(voll, &st) != 0 || !S_ISREG(st.st_mode) || (int64_t)st.st_size > KZ_DATEI_MAX) return -1;
+    return (int64_t)st.st_size;
+}
+static int64_t kz_datei_schreiben(const char *voll, const unsigned char *buf, size_t n) {
+    static char zw[1344], eltern[1280];
+    struct stat st;
+    FILE *f;
+    size_t i, l = strlen(voll);
+    int ok;
+    memcpy(eltern, voll, l + 1);
+    for (i = l; i > 0 && eltern[i] != '/'; i--) { }
+    eltern[i] = 0;
+    if (stat(eltern, &st) != 0 || !S_ISDIR(st.st_mode)) return -1;
+    if (stat(voll, &st) == 0 && !S_ISREG(st.st_mode)) return -1;
+    snprintf(zw, sizeof(zw), "%s.%ld.kztmp", voll, KZ_PID());
+    if (stat(zw, &st) == 0) return -1;
+    f = fopen(zw, "wb");
+    if (!f) return -1;
+    ok = (n == 0 || fwrite(buf, 1, n, f) == n);
+    ok = (fclose(f) == 0) && ok;
+#ifdef _WIN32
+    if (ok) ok = MoveFileExA(zw, voll, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    if (ok) ok = rename(zw, voll) == 0;
+#endif
+    if (!ok) remove(zw);
+    return ok ? 0 : -1;
+}
+/* Ein Aufruf: Argumente vom Stapel, Ergebnis auf den Stapel. Reihenfolge wie dateizugang.datei_aufruf. */
+static void kz_datei_aufruf(kz_state *s, int art) {
+    static char rel[KZ_PFAD_MAX + 1], voll[1280];
+    int64_t anzahl = 0, puffer = 0, plen, padr, k, groesse, res = -1;
+    unsigned char *buf;
+    int pfad_ok = 0, ch;
+    if (art != 16) { anzahl = kz_pop(s); puffer = kz_pop(s); }
+    plen = kz_pop(s); padr = kz_pop(s);
+    if (s->error) return;
+    if (plen < 0) { s->error = "negative length"; return; }
+    if (plen <= KZ_PFAD_MAX) {
+        for (k = 0; k < plen; k++) { ch = kz_bget(s, padr + k); if (ch < 0) return; rel[k] = (char)ch; }
+        rel[plen] = 0;
+        pfad_ok = kz_aufloesen(rel, (size_t)plen, voll, sizeof(voll));
+    }
+    if (art == 16) { kz_push(s, pfad_ok ? kz_datei_groesse(voll) : -1); return; }
+    if (art == 17) {
+        if (anzahl > 0 && (puffer < 0 || puffer / 8 >= KZ_MEM || anzahl > (int64_t)KZ_MEM * 8 || (puffer + anzahl - 1) / 8 >= KZ_MEM)) {
+            s->error = "address outside memory"; return;
+        }
+        groesse = (pfad_ok && anzahl >= 0) ? kz_datei_groesse(voll) : -1;
+        if (groesse >= 0) {
+            FILE *f = fopen(voll, "rb");
+            size_t will = (size_t)(anzahl < groesse ? anzahl : groesse), hat;
+            buf = (unsigned char *)malloc(will ? will : 1);
+            if (f && buf) {
+                hat = fread(buf, 1, will, f);
+                if (!ferror(f)) { for (k = 0; k < (int64_t)hat; k++) kz_bset(s, puffer + k, buf[k]); res = (int64_t)hat; }
+            }
+            if (f) fclose(f);
+            free(buf);
+        }
+        if (!s->error) kz_push(s, res);
+        return;
+    }
+    if (anzahl < 0) { s->error = "negative length"; return; }
+    if (anzahl > KZ_DATEI_MAX) { kz_push(s, -1); return; }
+    buf = (unsigned char *)malloc(anzahl ? (size_t)anzahl : 1);
+    if (!buf) { s->error = "out of memory"; return; }
+    for (k = 0; k < anzahl; k++) { ch = kz_bget(s, puffer + k); if (ch < 0) { free(buf); return; } buf[k] = (unsigned char)ch; }
+    if (pfad_ok) res = kz_datei_schreiben(voll, buf, (size_t)anzahl);
+    free(buf);
+    kz_push(s, res);
+}
+'''
+
 #: die datenparallelen Befehle im C-Kern -- als Konstanten, weil das CUDA-Ziel genau diese Zeilen ersetzt
 C_TID = "kz_push(s, 0); /* TID: ein Programm, ein Thread */"
 C_INAT_GRENZE = 'if (addr < 0 || addr >= (int64_t)s->inputc) { s->error = "INAT outside the field"; break; }'
@@ -527,8 +700,11 @@ def compile_bitcode_to_c(bitcode: bytes, *, function_name: str = "kaizen_program
     weiteres Zutun übersetzbar und ausführbar. Ohne `main` bleibt eine
     reine Funktion zum Einbinden.
     """
+    from .fremd import nutzt_datei
+
     parsed = _parsed(bitcode, "c")
-    lines = [_C_PROLOGUE, _C_HELPERS,
+    mit_dateien = nutzt_datei(parsed)
+    lines = [(_C_DATEI_VORSPANN if mit_dateien else "") + _C_PROLOGUE, _C_HELPERS, *([_C_DATEI] if mit_dateien else []),
              f"static void {function_name}_run(kz_state *s) {{",
              "    int64_t a = 0, b = 0, c = 0, addr = 0, n = 0, ln = 0, src = 0, dst = 0;",
              "    uint64_t ua = 0, ub = 0;",
@@ -565,6 +741,7 @@ def compile_bitcode_to_c(bitcode: bytes, *, function_name: str = "kaizen_program
                   "    s.max_steps = 1000000L;",
                   "    for (i = 1; i < argc && i <= 256; i++) args[i - 1] = (int64_t)strtoll(argv[i], NULL, 10);",
                   "    s.inputs = args; s.inputc = argc - 1;",
+                  *(['    kz_dateiwurzel = getenv("KAIZEN_DATEIWURZEL");'] if mit_dateien else []),
                   f"    {function_name}_run(&s);",
                   '    if (s.error) { fprintf(stderr, "kaizen: %s\\n", s.error); return 1; }',
                   '    for (i = 0; i < s.outc; i++) printf("%lld\\n", (long long)s.out[i]);',
@@ -583,6 +760,11 @@ def compile_bitcode_to_arduino(bitcode: bytes, *, baud: int = 9600, zellen: int 
     -- ein KAIZEN-Programm ist eine Berechnung, keine Endlosschleife, und
     es in `loop()` zu legen würde es endlos wiederholen.
     """
+    from .codec_v6 import validate_program_v6
+    from .fremd import mit_kennungen
+
+    # Fremdfunktionen, die es auf dem Board nicht gibt (Fähigkeit datei), lehnt der Katalog je Eintrag ab
+    mit_kennungen(validate_program_v6(unpack_bitcode(as_isa(bitcode))), "arduino")
     core = compile_bitcode_to_c(bitcode, function_name="kaizen_program", with_main=False)
     core = core.replace("#include <stdio.h>\n", "").replace("#include <stdlib.h>\n", "")
     # Speichergrößen für einen Mikrocontroller: `zellen` Speicherzellen (ohne Angabe ARDUINO_ZELLEN, mit Heap-Befehlen
@@ -881,6 +1063,95 @@ def _js_extended(name: str, index: int) -> list[str] | None:
     return None if body is None else body + [nxt]
 
 
+#: Wirtsobjekte der Fähigkeit datei (Owner 19.12.2026), nur in Programmen, die sie benutzen. Regeln wie dateizugang.py.
+#: kaizenNodeDateien(fs, path, wurzel): echte Dateien unter `wurzel` (Node). kaizenBrowserDateien(): flache virtuelle
+#: Ablage im Browser (Hochladen füllt sie, Schreiben legt dort ab, Herunterladen holt sie); ein Pfad mit '/' braucht
+#: einen vorhandenen Elternordner. Ohne Wirtsobjekt (`dateien = null`) liefert jeder Aufruf -1.
+JS_DATEI_WIRT = [
+    "const KAIZEN_DATEI_MAX = 67108864;",
+    "function kaizenPfadOk(b) {",
+    "  if (b.length < 1 || b.length > 255) return null;",
+    "  let t = '';",
+    "  for (const c of b) {",
+    "    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 46 || c === 95 || c === 45 || c === 47)) return null;",
+    "    t += String.fromCharCode(c);",
+    "  }",
+    "  for (const x of t.split('/')) {",
+    "    if (x === '' || x.endsWith('.') || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(x.split('.')[0])) return null;",
+    "  }",
+    "  return t;",
+    "}",
+    "function kaizenNodeDateien(fs, path, wurzel) {",
+    "  const verknuepft = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch (e) { return false; } };",
+    "  const aufloesen = (b) => {",
+    "    const t = kaizenPfadOk(b);",
+    "    if (t === null || wurzel === null || wurzel === undefined || wurzel === '') return null;",
+    "    const w = path.resolve(String(wurzel));",
+    "    try { if (!fs.statSync(w).isDirectory() || verknuepft(w)) return null; } catch (e) { return null; }",
+    "    let p = w;",
+    "    for (const x of t.split('/')) { p = path.join(p, x); if (verknuepft(p)) return null; }",
+    "    return p;",
+    "  };",
+    "  const groesse = (p) => { try { const s = fs.statSync(p); return s.isFile() && s.size <= KAIZEN_DATEI_MAX ? s.size : -1; } catch (e) { return -1; } };",
+    "  return {",
+    "    groesse(b) { const p = aufloesen(b); return p === null ? -1 : groesse(p); },",
+    "    lesen(b, mx) {",
+    "      const p = aufloesen(b); if (p === null || mx < 0) return null;",
+    "      const g = groesse(p); if (g < 0) return null;",
+    "      try {",
+    "        const fd = fs.openSync(p, 'r');",
+    "        try { const buf = Buffer.alloc(Math.min(mx, g)); const n = buf.length ? fs.readSync(fd, buf, 0, buf.length, 0) : 0; return new Uint8Array(buf.subarray(0, n)); }",
+    "        finally { fs.closeSync(fd); }",
+    "      } catch (e) { return null; }",
+    "    },",
+    "    schreiben(b, d) {",
+    "      const p = aufloesen(b); if (p === null || d.length > KAIZEN_DATEI_MAX) return -1;",
+    "      try { if (!fs.statSync(path.dirname(p)).isDirectory()) return -1; } catch (e) { return -1; }",
+    "      try { if (!fs.lstatSync(p).isFile()) return -1; } catch (e) { /* neu */ }",
+    "      const zw = p + '.' + process.pid + '.kztmp';",
+    "      try { fs.writeFileSync(zw, d, { flag: 'wx' }); } catch (e) { return -1; }",
+    "      try { fs.renameSync(zw, p); return 0; } catch (e) { try { fs.unlinkSync(zw); } catch (e2) { /* schon weg */ } return -1; }",
+    "    },",
+    "  };",
+    "}",
+    "function kaizenBrowserDateien() {",
+    "  const dateien = new Map();",
+    "  const ordnerDa = (t) => { const i = t.lastIndexOf('/'); if (i < 0) return true; const o = t.slice(0, i) + '/'; for (const k of dateien.keys()) if (k.startsWith(o)) return true; return false; };",
+    "  const istOrdner = (t) => { const o = t + '/'; for (const k of dateien.keys()) if (k.startsWith(o)) return true; return false; };",
+    "  return { dateien,",
+    "    groesse(b) { const t = kaizenPfadOk(b); if (t === null) return -1; const d = dateien.get(t); return d && d.length <= KAIZEN_DATEI_MAX ? d.length : -1; },",
+    "    lesen(b, mx) { const t = kaizenPfadOk(b); if (t === null || mx < 0) return null; const d = dateien.get(t); return d && d.length <= KAIZEN_DATEI_MAX ? d.slice(0, mx) : null; },",
+    "    schreiben(b, d) { const t = kaizenPfadOk(b); if (t === null || d.length > KAIZEN_DATEI_MAX || !ordnerDa(t) || istOrdner(t)) return -1; dateien.set(t, new Uint8Array(d)); return 0; },",
+    "  };",
+    "}",
+]
+#: Speicherzugang und Aufruf im Programm: dieselben Ausdrücke wie LOADB/STOREB, Reihenfolge wie dateizugang.datei_aufruf
+JS_DATEI_AUFRUF = [
+    "  const kzAdr = (adr) => { if (adr < 0n || adr / 8n >= BigInt(memoryCells)) throw new Error('address outside memory'); };",
+    "  const kzBytesLesen = (adr, len) => { const r = new Uint8Array(Number(len)); for (let i = 0; i < r.length; i++) { const p = adr + BigInt(i); kzAdr(p); "
+    "r[i] = Number((u64(cell(p / 8n)) >> ((p % 8n) * 8n)) & 0xFFn); } return r; };",
+    "  const kzBytesSchreiben = (adr, d) => { for (let i = 0; i < d.length; i++) { const p = adr + BigInt(i); kzAdr(p); const sh = (p % 8n) * 8n; "
+    "mem.set(String(p / 8n), (u64(cell(p / 8n)) & ~(0xFFn << sh)) | (BigInt(d[i]) << sh)); } };",
+    "  const kzDateiAufruf = (name, arg) => {",
+    "    const padr = arg[0], plen = arg[1];",
+    "    if (plen < 0n) throw new Error('negative length');",
+    "    const pfad = plen <= 255n ? kzBytesLesen(padr, plen) : null;",
+    "    if (name === 'datei.groesse') return BigInt(pfad === null || !dateien ? -1 : dateien.groesse(pfad));",
+    "    const puffer = arg[2], anzahl = arg[3];",
+    "    if (name === 'datei.lesen') {",
+    "      if (anzahl > 0n) { kzAdr(puffer); kzAdr(puffer + anzahl - 1n); }",
+    "      const d = (pfad === null || !dateien || anzahl < 0n) ? null : dateien.lesen(pfad, Number(anzahl));",
+    "      if (d === null) return -1n;",
+    "      kzBytesSchreiben(puffer, d); return BigInt(d.length);",
+    "    }",
+    "    if (anzahl < 0n) throw new Error('negative length');",
+    "    if (anzahl > BigInt(KAIZEN_DATEI_MAX)) return -1n;",
+    "    const d = kzBytesLesen(puffer, anzahl);",
+    "    return BigInt(pfad === null || !dateien ? -1 : dateien.schreiben(pfad, d));",
+    "  };",
+]
+
+
 def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaizenProgram",
                                   export: bool = True) -> str:
     """Bitcode -> JavaScript.
@@ -890,11 +1161,15 @@ def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaize
     Ziel exakt dasselbe wie die VM -- der Preis ist, dass Ausgaben als
     BigInt herauskommen und beim Anzeigen in Strings gewandelt werden.
     """
+    from .fremd import nutzt_datei
+
     parsed = _parsed(bitcode, "javascript")
+    mit_dateien = nutzt_datei(parsed)
     lines = ["// Erzeugt aus einem KAIZEN-ISA-Teil (.kiz). Nicht von Hand ändern.",
              "// BigInt, damit die Semantik der KAIZEN-VM exakt erhalten bleibt.",
+             *(JS_DATEI_WIRT if mit_dateien else []),
              f"{'export ' if export else ''}function {function_name}(inputs = [], "
-             "maxSteps = 1000000, memoryCells = 65536, maxCallDepth = 4096) {",
+             "maxSteps = 1000000, memoryCells = 65536, maxCallDepth = 4096" + (", dateien = null) {" if mit_dateien else ") {"),
              "  const tdiv = (a, b) => {",
              "    const q = (a < 0n ? -a : a) / (b < 0n ? -b : b);",
              "    return ((a >= 0n) === (b >= 0n)) ? q : -q;",
@@ -934,6 +1209,8 @@ def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaize
              "    switch (pc) {"]
     if any(name in REGISTERBEFEHLE for name, _ in parsed):
         lines.insert(len(lines) - 4, "  const regw = new Map(), regv = new Map();   // Register: Platz -> Breite in Bit, Platz -> Wert")
+    if mit_dateien:
+        lines[len(lines) - 4:len(lines) - 4] = JS_DATEI_AUFRUF
     for index, (name, operands) in enumerate(parsed):
         lines.append(f"      case {index}: {{")
         lines.extend("        " + part for part in _js_body(name, operands, index))
@@ -958,6 +1235,43 @@ def compile_bitcode_to_html(bitcode: bytes, *, title: str = "KAIZEN-Programm") -
     """
     js = compile_bitcode_to_javascript(bitcode, export=False)
     escaped_title = (title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    # Fähigkeit datei (Owner 19.12.2026): Hochladen füllt die virtuelle Ablage der Seite (kein Zugriff auf das Dateisystem
+    # außer den gewählten Dateien); nach dem Lauf bietet die Seite jede Datei der Ablage zum Herunterladen an
+    mit_dateien = "function kaizenBrowserDateien()" in js
+    dateien_ui = ('<p><label>Dateien hochladen: <input id="dateien" type="file" multiple></label></p>\n'
+                  '<div id="ablage" class="hint">Ablage leer</div>\n') if mit_dateien else ""
+    dateien_js = """
+const kzWirt = kaizenBrowserDateien();
+function kzAblageZeigen(abgelehnt) {
+  const ziel = document.getElementById('ablage');
+  ziel.textContent = '';
+  if (abgelehnt && abgelehnt.length) {
+    const p = document.createElement('div');
+    p.id = 'abgelehnt';
+    p.textContent = 'Abgelehnt (Name oder Größe): ' + abgelehnt.join(', ');
+    ziel.appendChild(p);
+  }
+  if (!kzWirt.dateien.size) ziel.appendChild(document.createTextNode('Ablage leer'));
+  for (const [name, daten] of kzWirt.dateien) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([daten], { type: 'application/octet-stream' }));
+    a.download = name.split('/').pop();
+    a.textContent = name + ' (' + daten.length + ' Bytes) herunterladen';
+    ziel.appendChild(a);
+    ziel.appendChild(document.createElement('br'));
+  }
+}
+document.getElementById('dateien').addEventListener('change', async (ev) => {
+  const abgelehnt = [];
+  for (const f of ev.target.files) {
+    if (kaizenPfadOk(new TextEncoder().encode(f.name)) === null || f.size > KAIZEN_DATEI_MAX) { abgelehnt.push(f.name); continue; }
+    kzWirt.dateien.set(f.name, new Uint8Array(await f.arrayBuffer()));
+  }
+  kzAblageZeigen(abgelehnt);
+});
+""" if mit_dateien else ""
+    aufruf = "kaizenProgram(values, 1000000, 65536, 4096, kzWirt)" if mit_dateien else "kaizenProgram(values)"
+    nach_lauf = "    kzAblageZeigen([]);\n" if mit_dateien else ""
     return f"""<!doctype html>
 <html lang="de">
 <meta charset="utf-8">
@@ -978,19 +1292,19 @@ liefert damit exakt dasselbe wie die KAIZEN-VM.</p>
     <input id="inputs" value="" size="24" inputmode="numeric"></label>
   <button id="run" type="button">Ausf&uuml;hren</button>
 </p>
-<output id="result">noch nicht ausgef&uuml;hrt</output>
+{dateien_ui}<output id="result">noch nicht ausgef&uuml;hrt</output>
 <script>
-{js}
+{js}{dateien_js}
 document.getElementById('run').addEventListener('click', () => {{
   const raw = document.getElementById('inputs').value.trim();
   const values = raw ? raw.split(/\\s+/).map((v) => BigInt(v)) : [];
   const target = document.getElementById('result');
   try {{
-    const res = kaizenProgram(values);
+    const res = {aufruf};
     target.textContent = res.output.length
       ? res.output.map(String).join('\\n')
       : '(keine Ausgabe) Ergebnis: ' + String(res.result);
-  }} catch (error) {{
+{nach_lauf}  }} catch (error) {{
     target.textContent = 'Fehler: ' + error.message;
   }}
 }});

@@ -20,7 +20,7 @@ Zielstrukturen (Targets) werden AUS dem Bitcode erzeugt:
 """
 from __future__ import annotations
 
-import threading
+from functools import lru_cache
 from typing import Any, Callable
 
 from .container import MAGIC, PART_ISA, checksum, pack_container, unpack_container
@@ -37,8 +37,6 @@ REGISTERBEFEHLE = frozenset({"RALLOC", "RFREE", "RLOAD", "RSTORE"})
 # denselben Bitcode in rund 20 Ziele -- gemessen 15.12.2026 waren 40 % seiner Zeit dieselbe Dekodierung. Das Ergebnis ist
 # eine Liste von Zeichenketten; jeder Aufruf bekommt eine eigene Kopie, Fehler werden nicht gemerkt.
 _ENTPACKT_MAX = 8
-_entpackt: dict[bytes, tuple[str, ...]] = {}
-_entpackt_sperre = threading.Lock()
 REGISTERBITS = {WIDTH_CODE[breite]: WIDTH_BITS[breite] for breite in WIDTH_CODE}
 
 
@@ -73,23 +71,19 @@ def unpack_bitcode(bitcode: bytes) -> list[str]:
     nur in der VM. Der Fehler war beim Erweitern der ISA nicht
     aufgefallen, weil die Backends danach nicht gegengeprüft wurden.
     """
+    # Veränderliche Eingaben genau einmal kopieren. Der Schlüssel ist auch der geprüfte Inhalt.
+    return list(_entpacken(bytes(bitcode)))
+
+
+@lru_cache(maxsize=_ENTPACKT_MAX)
+def _entpacken(bitcode: bytes) -> tuple[str, ...]:
     from .codec_v6 import decode_program_v6
 
-    schluessel = bytes(bitcode)
-    with _entpackt_sperre:
-        gemerkt = _entpackt.get(schluessel)
-    if gemerkt is not None:
-        return list(gemerkt)
     container = unpack_container(bitcode, expect=PART_ISA)
     if container.version != BITCODE_ISA_VERSION:
         raise KaizenDecodeError(
             f"unsupported KAIZEN ISA version {container.version} (expected {BITCODE_ISA_VERSION})")
-    programm = decode_program_v6(container.payload)
-    with _entpackt_sperre:
-        if len(_entpackt) >= _ENTPACKT_MAX:
-            _entpackt.pop(next(iter(_entpackt)))
-        _entpackt[schluessel] = tuple(programm)
-    return programm
+    return tuple(decode_program_v6(container.payload))
 
 
 def as_isa(data: bytes) -> bytes:
@@ -238,12 +232,16 @@ def compile_bitcode_to_python(bitcode: bytes, *, function_name: str = "kaizen_pr
     u. a.) rechnen wie der Register-Pool der VM (Platz, Breite, Sicht);
     ihre zwei Zustandszeilen stehen nur in Programmen, die sie benutzen."""
     from .codec_v6 import validate_program_v6
-    from .fremd import mit_kennungen
+    from .fremd import mit_kennungen, nutzt_datei
 
     program = unpack_bitcode(bitcode)
     parsed = mit_kennungen(validate_program_v6(program), "python")   # HOSTCALL: Kennung als Operand (kaizen.fremd/1)
+    # Fähigkeit datei (Owner 19.12.2026): nur Programme, die sie benutzen, bekommen den Parameter `dateiwurzel` und die
+    # Regeln aus dateizugang.py; jedes andere Programm wird zeichengleich wie bisher erzeugt
+    mit_dateien = nutzt_datei(parsed)
     lines = [
-        f"def {function_name}(inputs=(), max_steps={10**6}, memory_cells=65536, max_call_depth=4096):",
+        f"def {function_name}(inputs=(), max_steps={10**6}, memory_cells=65536, max_call_depth=4096"
+        + (", dateiwurzel=None):" if mit_dateien else "):"),
         "    # Standardbibliothek, INNERHALB der Funktion: der erzeugte Code",
         "    # bleibt damit eine einzelne, kopierbare Funktion ohne",
         "    # Modulkopf -- und ohne jede Abhängigkeit von diesem Paket.",
@@ -292,9 +290,32 @@ def compile_bitcode_to_python(bitcode: bytes, *, function_name: str = "kaizen_pr
     ]
     if any(name in REGISTERBEFEHLE for name, _ in parsed):
         lines.insert(len(lines) - 5, "    regw, regv = {}, {}   # Register: Platz -> Breite in Bit, Platz -> Wert")
+    if mit_dateien:
+        from .dateizugang import als_python_quelltext
+
+        lines[len(lines) - 5:len(lines) - 5] = [als_python_quelltext("    "), *_PYTHON_DATEI_SPEICHER]
     _python_verteilen(lines, parsed, 0, len(parsed), 0)
     lines.append("    return {'result': stack[-1] if stack else None, 'output': out, 'steps': steps, 'stack': list(stack)}")
     return "\n".join(lines) + "\n"
+
+
+#: Speicherzugang der Fähigkeit datei im Python-Ziel: dieselben Ausdrücke wie LOADB und STOREB
+_PYTHON_DATEI_SPEICHER = [
+    "    def kz_fehler(text): raise RuntimeError(text)",
+    "    def kz_adresse_pruefen(a):",
+    "        if not 0 <= a // 8 < memory_cells: raise RuntimeError('address outside memory')",
+    "    def kz_bytes_lesen(a, n):",
+    "        roh = bytearray()",
+    "        for i in range(a, a + n):",
+    "            kz_adresse_pruefen(i)",
+    "            roh.append(((mem.get(i // 8, 0) & M64) >> ((i % 8) * 8)) & 0xFF)",
+    "        return bytes(roh)",
+    "    def kz_bytes_schreiben(a, daten):",
+    "        for i, b in enumerate(daten, a):",
+    "            kz_adresse_pruefen(i)",
+    "            sh = (i % 8) * 8",
+    "            mem[i // 8] = ((mem.get(i // 8, 0) & M64) & ~(0xFF << sh)) | (b << sh)",
+]
 
 
 def _python_verteilen(lines: list[str], parsed: list[tuple[str, list[int]]], lo: int, hi: int, tiefe: int) -> None:
@@ -521,11 +542,14 @@ def _python_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     raise KaizenDecodeError(f"python target: unsupported instruction {name!r}")  # pragma: no cover
 
 
-def run_python_target(bitcode: bytes, *, inputs: list[int] | tuple[int, ...] = ()) -> dict[str, Any]:
-    """Python-Target erzeugen, laden und ausführen (für Tests/Vergleich)."""
+def run_python_target(bitcode: bytes, *, inputs: list[int] | tuple[int, ...] = (), dateiwurzel: Any = None) -> dict[str, Any]:
+    """Python-Target erzeugen, laden und ausführen (für Tests/Vergleich). `dateiwurzel` nur für Programme mit der
+    Fähigkeit datei (sonst kennt die erzeugte Funktion den Parameter nicht)."""
     source = compile_bitcode_to_python(bitcode)
     namespace: dict[str, Any] = {}
     exec(compile(source, "<kaizen-python-target>", "exec"), namespace)  # noqa: S102 -- eigener erzeugter Code
+    if dateiwurzel is not None:
+        return namespace["kaizen_program"](inputs, dateiwurzel=dateiwurzel)
     return namespace["kaizen_program"](inputs)
 
 

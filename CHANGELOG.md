@@ -2,6 +2,14 @@
 
 Änderungen des KAIZEN-SDK, neueste Version zuerst. Pakete und Dokumentation: https://threadcore.de/kaizen/.
 
+## Fassung vom 19.12.2026 (Modulversion 0.5.2)
+
+Zuverlässigerer Merker beim Dekodieren von Bitcode.
+
+- Geändert: Der Merker für dekodierten Bitcode (`bitcode.unpack_bitcode`) ist ein begrenzter LRU-Speicher (höchstens 8 Container) statt einer Liste, die den ältesten Eintrag verdrängt. Häufig wiederholter Bitcode bleibt dadurch gemerkt, auch wenn dazwischen viele andere Container dekodiert werden.
+- Behoben: Die Eingabe wird genau einmal kopiert; geprüft und dekodiert wird diese Kopie, die zugleich der Schlüssel des Merkers ist. Ändert sich ein übergebenes `bytearray` während des Aufrufs, kann der Merker kein Ergebnis mehr unter einem anderen Inhalt ablegen.
+- Unverändert: Jeder Aufruf bekommt eine eigene Liste, Fehler werden nicht gemerkt, das Ergebnis ist gleich. Befehlssatz v6, Bitcode-Kodierung und Containerversion bleiben unverändert.
+
 ## Fassung vom 16.12.2026 (Modulversion 0.5.1)
 
 Neuer Modus `sammlungen` im strukturierten KAIZEN.

@@ -131,12 +131,12 @@ Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
 - **Katalog** `kaizen.fremd/1`: ein KIZ-Datensatz (`fremd.kiz`, aus `fremd.katalog_bauen()`). Je Eintrag:
   - Kennung und Name,
   - Signatur und Stapelwirkung,
-  - Fähigkeit (nur `rein`),
+  - Fähigkeit (`rein` oder `datei`, siehe unten),
   - Determinismus je Ziel mit Toleranz in ULP,
   - Fehlerfälle und Umsetzung je Ziel,
   - Prüffälle, die Python rechnet.
 
-  Eine Kennung wird nie neu vergeben. Fassung 1 hat diese Einträge:
+  Eine Kennung wird nie neu vergeben. Fassung 1 hat diese Einträge, Fassung 2 dazu die drei der Fähigkeit `datei`:
 
   | Kennung | Name |
   |---|---|
@@ -171,6 +171,62 @@ Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
   Toleranz im Katalog: C, JavaScript und native VM je 1 ULP. CUDA folgt den Schranken des CUDA-Handbuchs (nicht gemessen,
   keine Karte). Linux ist UNVERIFIED.
 - **Übersetzer** (`struktur`, Modus `gleitkomma`): `math.sin(x)` usw. werden zu `x`, `PUSHI kennung`, `HOSTCALL`.
+
+### Fähigkeit `datei`: Dateien unter einer Dateiwurzel
+
+Kein neuer Befehl: drei Einträge im Katalog (Fassung 2, Schema weiter
+`kaizen.fremd/1`). `isa_v6.py` und die Kodierung sind unverändert, jeder ältere Bitcode bleibt bytegleich gültig.
+
+| Kennung | Name | Stapel | Ergebnis |
+|---|---|---|---|
+| 16 | `datei.groesse` | `pfad_adresse pfad_laenge 16` | Größe in Bytes oder −1 |
+| 17 | `datei.lesen` | `pfad_adresse pfad_laenge puffer_adresse hoechstens 17` | gelesene Bytes oder −1 |
+| 18 | `datei.schreiben` | `pfad_adresse pfad_laenge puffer_adresse anzahl 18` | 0 oder −1 |
+
+- **Speicher:** Pfad und Daten sind Bytefolgen im Speicher. Die Byteadresse ist Zelle·8 + Stelle, wie bei
+  `LOADB`/`STOREB`. Alle Werte sind i64.
+- **Dateiwurzel:** Der Wirt setzt sie beim Start. Ohne Dateiwurzel liefert jeder Aufruf −1.
+  - VM: `run_v6(..., dateiwurzel=...)`, `run_bitcode(..., dateiwurzel=...)`.
+  - Python-Ziel: Parameter `dateiwurzel` der erzeugten Funktion.
+  - C: `kz_dateiwurzel`; das erzeugte `main()` liest die Umgebungsvariable `KAIZEN_DATEIWURZEL`.
+  - Native VM: `kaizen_lauf_wirt` und `kaizen_ausfuehren_wirt` mit `kaizen_wirt.dateiwurzel` (UTF-8, bis 1024 Zeichen);
+    in Python `vm_nativ.NativeVm.ausfuehren(..., dateiwurzel=...)`. `kaizen_lauf` und `kaizen_ausfuehren` bleiben wie
+    bisher und laufen ohne Dateiwurzel.
+  - JavaScript: fünfter Parameter `dateien`, ein Wirtsobjekt. `kaizenNodeDateien(fs, path, wurzel)` für Node,
+    `kaizenBrowserDateien()` für den Browser (flache virtuelle Ablage). Das HTML-Ziel füllt die Ablage durch Hochladen
+    und bietet nach dem Lauf jede Datei der Ablage zum Herunterladen an.
+- **Pfadregel:** 1 bis 255 Bytes; Segmente aus `A-Z a-z 0-9 . _ -`, mit `/` getrennt. Abgelehnt werden ein leeres
+  Segment (damit auch ein führender oder abschließender `/`), ein Segment, das mit einem Punkt endet (damit `.` und
+  `..`), und die Windows-Gerätenamen `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9` vor dem ersten Punkt eines
+  Segments (ohne Rücksicht auf Groß und Klein, auf jedem Betriebssystem).
+- **Verknüpfungen:** Ist die Wurzel oder ein Teil des Wegs eine Verknüpfung (Symlink; unter Windows jeder
+  Analysepunkt, also auch eine Junction), ist das Ergebnis −1.
+- **Grenze:** höchstens 64 MiB je Datei, beim Lesen wie beim Schreiben. Kein Netz, kein Löschen, kein Auflisten, kein
+  Ausführen. Schreiben legt keine Ordner an und ersetzt eine vorhandene Datei über eine Zwischendatei im selben Ordner
+  (`<name>.<pid>.kztmp`).
+- **Fehler:** Jeder Dateifehler ist der Rückgabewert −1. Ein Laufzeitfehler entsteht nur bei einer Speicheradresse
+  außerhalb des Speichers (`address outside memory`) und bei negativer Pfadlänge oder negativer Schreibanzahl
+  (`negative length`). Die Speicherprüfung geht der Dateiprüfung vor.
+- **Verifier:** `verify_program(..., faehigkeiten={"datei"})` lässt die Fähigkeit zu. Ohne die Angabe weist die Prüfart
+  `hostcall` das Programm wie bisher ab.
+- **Erzeugter Code:** Nur Programme, die einen der drei Einträge benutzen, bekommen den Parameter und den Hilfscode.
+  Jedes andere Programm wird zeichengleich wie vorher erzeugt.
+- **Ziele:** VM, Python-Ziel, C, JavaScript (Node, Browser, HTML) und die native VM. Arduino, CUDA, bash, powershell
+  und bat: nicht verfügbar, mit Begründung im Katalog.
+- **Native VM:** Der Dateizugang ist nur eingebaut, wenn die Quelle mit `-DKAIZEN_VM_DATEI` übersetzt wird; so bauen
+  `vm_nativ.bauen` und CMake die Bibliothek für den Wirt. `kaizen_vm_datei()` sagt, ob er eingebaut ist. Ohne das
+  Makro (Firmware) wirkt keine Dateiwurzel: die Speicherprüfung ist dieselbe, jeder Aufruf liefert −1. Benannte
+  Abweichungen von der Python-VM: Die Dateiwurzel ist auf 1024 Zeichen begrenzt. Gelesen wird blockweise direkt in den
+  Speicher; bei einem Lesefehler mitten in der Datei ist das Ergebnis −1, der Puffer kann dann schon Bytes tragen. Der
+  aufgelöste Pfad wird nicht zusätzlich mit `realpath` geprüft. Unter Windows ruft die native VM die Win32-Funktionen
+  ohne das Langpfad-Präfix `\\?\` auf: ein Gesamtpfad über 260 Zeichen ergibt −1. Die Python-VM kann dort Erfolg
+  melden, wenn lange Pfade im System eingeschaltet sind; das ist nicht gemessen (ohne eingeschaltete lange Pfade liefern
+  beide −1, gemessen am 19.12.2026 mit 264 Zeichen).
+- **Determinismus:** Klasse `wirt_zustand` – das Ergebnis hängt vom Dateisystem des Wirts ab. Geprüft am 19.12.2026 auf
+  Windows 10 x86-64: Python-Ziel, C (MSVC 2019, zig cc) und Node 24 gegen die VM. C für Linux und macOS ist nur
+  übersetzt, nicht gelaufen (UNVERIFIED), ebenso der Fall „Symlink auf eine Datei“ unter Windows.
+- **Regeln an einer Stelle:** `dateizugang.py`. Das Python-Ziel bettet dessen Quelltext ein; C und JavaScript bauen
+  die Regeln nach und werden gegen die VM geprüft.
 
 ## Formate
 

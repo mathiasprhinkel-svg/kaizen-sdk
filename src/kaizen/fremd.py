@@ -61,6 +61,30 @@ _DEFINITION: tuple[tuple[int, str, int, str, str, str], ...] = (
     (6, "math.atan2", 2, "math.atan2", "atan2", "Math.atan2"),
     (7, "math.pow", 2, "math.pow", "pow", "Math.pow"),   # JS: pow(1, NaN), pow(-1, ±inf) wie C99 (Generator)
 )
+#: Fähigkeit `datei`: Dateizugriff unter einer Dateiwurzel des Wirts (Regeln und Grenze: `dateizugang.py`).
+#: Owner-Wort 19.12.2026 11:1x MEZ, wörtlich „datei-fähigkeit ja, wie vorgeschlagen bauen“.
+FREIGABE_DATEI = {"datum": "19.12.2026 11:1x MEZ", "wortlaut": "datei-fähigkeit ja, wie vorgeschlagen bauen",
+                  "entscheidung": "ADR offen (Entwurf in der Lieferung hostcall-datei)"}
+#: Fähigkeiten des Katalogs; `rein` ist immer erlaubt, jede andere nur, wenn der Aufrufer sie ausdrücklich zulässt
+FAEHIGKEITEN = ("rein", "datei")
+#: (Kennung, Name, Namen der Argumente); alle Argumente und das Ergebnis sind i64. 8 bis 15 bleiben für `math` frei.
+_DATEI_DEFINITION: tuple[tuple[int, str, tuple[str, ...]], ...] = (
+    (16, "datei.groesse", ("pfad_adresse", "pfad_laenge")),
+    (17, "datei.lesen", ("pfad_adresse", "pfad_laenge", "puffer_adresse", "hoechstens")),
+    (18, "datei.schreiben", ("pfad_adresse", "pfad_laenge", "puffer_adresse", "anzahl")),
+)
+_DATEI_ERGEBNIS = {"datei.groesse": "Größe in Bytes oder -1", "datei.lesen": "gelesene Bytes oder -1",
+                   "datei.schreiben": "0 oder -1 (ersetzt atomar über eine Zwischendatei)"}
+#: Ziele mit Umsetzung der Fähigkeit `datei` und die Begründung der übrigen. `nativ`: die native VM (kaizen_vm.cpp), wenn
+#: sie mit Dateizugang gebaut ist (-DKAIZEN_VM_DATEI, so baut `vm_nativ.bauen`); die Firmware baut ohne und liefert -1.
+DATEI_ZIELE = {"python": "datei_aufruf", "c": "kz_datei_aufruf", "javascript": "kzDateiAufruf", "nativ": "Vm::datei"}
+DATEI_NICHT_VERFUEGBAR = {
+    "arduino": "kein Dateisystem auf dem Board",
+    "cuda": "kein Dateisystem im Kernel",
+    "bash": "nicht umgesetzt; das Ziel kennt bisher keinen HOSTCALL",
+    "powershell": "nicht umgesetzt; das Ziel kennt bisher keinen HOSTCALL",
+    "bat": "cmd kann keine Bytes lesen oder schreiben",
+}
 #: Eingaben der Prüffälle (je Stelligkeit); Randwerte zuerst, dann gewöhnliche Werte
 _PRUEF_EINS = (0.0, -0.0, 1.0, -1.0, 0.5, 2.0, 3.141592653589793, 10.0, -7.25, 1e-300, 700.0, 710.0, 1e22,
                math.inf, -math.inf, math.nan)
@@ -133,7 +157,37 @@ def katalog_bauen() -> dict[str, Any]:
             "herkunft": "Python-Standardbibliothek math (Referenz); C99 <math.h>; ECMAScript Math",
             "pruef_faelle": pruef,
         })
-    return {"schema": SCHEMA, "fassung": 1, "freigabe": FREIGABE, "eintraege": eintraege}
+    from .dateizugang import DATEI_MAX, DATEI_PFAD_MAX
+
+    for kennung, name, argumente in _DATEI_DEFINITION:
+        eintraege.append({
+            "kennung": kennung, "name": name,
+            "signatur": {"argumente": ["i64"] * len(argumente), "ergebnisse": ["i64"], "namen": list(argumente),
+                         "ergebnis": _DATEI_ERGEBNIS[name]},
+            "wirkung": [len(argumente), 1],
+            "faehigkeit": "datei",
+            "determinismus": {
+                "klasse": "wirt_zustand",
+                "python": "dieselben Regeln wie die VM (Quelltext von dateizugang.py eingebettet)",
+                "c": "Regeln nachgebaut; gegen die VM geprüft unter Windows (MSVC, zig cc)",
+                "javascript": "Regeln nachgebaut; Wirtsobjekt kaizenNodeDateien (Node) oder kaizenBrowserDateien (Browser)",
+                "nativ": "Regeln nachgebaut (kaizen_vm.cpp); Dateiwurzel über kaizen_wirt; gegen die VM geprüft unter Windows (zig c++)",
+            },
+            "grenze": {
+                "dateiwurzel": "vom Wirt gesetzt; ohne sie liefert jeder Aufruf -1",
+                "pfad": f"1 bis {DATEI_PFAD_MAX} Bytes, Segmente [A-Za-z0-9._-]+ mit / getrennt; kein leeres Segment, keines "
+                        "endet mit einem Punkt, kein Windows-Gerätename",
+                "verknuepfungen": "an der Wurzel und auf dem Weg abgelehnt",
+                "bytes_max": DATEI_MAX,
+                "nicht": ["Netz", "Löschen", "Auflisten", "Ausführen", "Ordner anlegen"],
+            },
+            "fehler": "Rückgabewert -1; Laufzeitfehler nur bei Speicheradresse außerhalb des Speichers oder negativer Länge",
+            "ziele": {**DATEI_ZIELE, **{z: f"nicht verfügbar: {grund}" for z, grund in DATEI_NICHT_VERFUEGBAR.items()}},
+            "herkunft": "KAIZEN dateizugang.py (Referenz)",
+            "freigabe": FREIGABE_DATEI,
+            "pruef_faelle": [],
+        })
+    return {"schema": SCHEMA, "fassung": 2, "freigabe": FREIGABE, "eintraege": eintraege}
 
 
 def katalog_schreiben(pfad: Path | str = KATALOG_DATEI) -> Path:
@@ -165,6 +219,23 @@ def wirkung(kennung: int) -> tuple[int, int] | None:
     return None if e is None else (int(e["wirkung"][0]), int(e["wirkung"][1]))
 
 
+def faehigkeit(kennung: int) -> str | None:
+    """Fähigkeit eines Eintrags (`rein`, `datei`) oder None bei unbekannter Kennung."""
+    e = eintrag(kennung)
+    return None if e is None else str(e["faehigkeit"])
+
+
+def nutzt_datei(parsed: list[tuple[str, tuple[int, ...]]]) -> bool:
+    """Ob ein Programm einen `HOSTCALL` der Fähigkeit `datei` enthält (Kennung als Operand oder als `PUSHI` davor)."""
+    for pc, (name, operanden) in enumerate(parsed):
+        if name != "HOSTCALL":
+            continue
+        kennung = int(operanden[0]) if operanden else konstante_kennung(parsed, pc)
+        if kennung is not None and faehigkeit(kennung) == "datei":
+            return True
+    return False
+
+
 def nach_name(name: str) -> int | None:
     """Kennung zu `math.sin` usw."""
     for kennung, e in katalog().items():
@@ -174,7 +245,9 @@ def nach_name(name: str) -> int | None:
 
 
 def aufrufen(kennung: int, argumente: list[int]) -> int:
-    """Referenz (Python-VM): Bitmuster hinein, Bitmuster heraus; `FremdFehler` bei unbekannter Kennung oder Fehlerfall."""
+    """Referenz (Python-VM) für die Fähigkeit `rein`: Bitmuster hinein, Bitmuster heraus; `FremdFehler` bei unbekannter
+    Kennung oder Fehlerfall. Die Fähigkeit `datei` braucht den Speicher der Maschine und läuft über
+    `dateizugang.datei_aufruf` (siehe `codec_v6`), nie über diesen Weg."""
     e = eintrag(kennung)
     if e is None:
         raise FremdFehler(f"HOSTCALL: unknown id {kennung}")
@@ -237,6 +310,12 @@ def _meldung(e: dict[str, Any]) -> str:
 def python_zeilen(kennung: int, index: int) -> list[str]:
     e, ausdruck = umsetzung(kennung, "python")
     n = int(e["wirkung"][0])
+    if e["faehigkeit"] == "datei":
+        return [f"stack.pop()   # Kennung {kennung}: {e['name']} (kaizen.fremd/1, Fähigkeit datei)",
+                f"dargs = [stack.pop() for _ in range({n})][::-1]",
+                (f"stack.append({ausdruck}({e['name']!r}, dargs, dateiwurzel, kz_bytes_lesen, kz_bytes_schreiben, "
+                 "kz_adresse_pruefen, kz_fehler))"),
+                f"pc = {index + 1}"]
     return [f"stack.pop()   # Kennung {kennung}: {e['name']} (kaizen.fremd/1)",
             f"fargs = [b2f(stack.pop()) for _ in range({n})][::-1]",
             f"try: r = float(_{ausdruck}(*fargs))",
@@ -252,6 +331,9 @@ def c_zeilen(kennung: int, index: int) -> list[str]:
     """C99 (auch Arduino und CUDA, die den C-Rumpf übernehmen)."""
     e, ausdruck = umsetzung(kennung, "c")
     n = int(e["wirkung"][0])
+    if e["faehigkeit"] == "datei":
+        return [f"a = kz_pop(s); /* Kennung {kennung}: {e['name']} (kaizen.fremd/1, Fähigkeit datei) */",
+                f"{ausdruck}(s, {kennung});", f"pc = {index + 1};"]
     if n == 1:
         lesen, aufruf, nan, endlich = "fa = kz_b2f(kz_pop(s));", f"{ausdruck}(fa)", "!isnan(fa)", "isfinite(fa)"
     else:
@@ -266,6 +348,11 @@ def c_zeilen(kennung: int, index: int) -> list[str]:
 def js_zeilen(kennung: int, index: int) -> list[str]:
     e, ausdruck = umsetzung(kennung, "javascript")
     n = int(e["wirkung"][0])
+    if e["faehigkeit"] == "datei":
+        return [f"stack.pop(); // Kennung {kennung}: {e['name']} (kaizen.fremd/1, Fähigkeit datei)",
+                (f"{{ const kzA = []; for (let kzI = 0; kzI < {n}; kzI++) kzA.unshift(stack.pop()); "
+                 f"stack.push({ausdruck}('{e['name']}', kzA)); }}"),
+                f"pc = {index + 1};"]
     if n == 1:
         lesen, aufruf, args = "fa = b2f(stack.pop());", f"{ausdruck}(fa)", ("fa",)
     else:
@@ -283,7 +370,11 @@ def js_zeilen(kennung: int, index: int) -> list[str]:
 
 __all__ = [
     "CUDA_ULP",
+    "DATEI_NICHT_VERFUEGBAR",
+    "DATEI_ZIELE",
+    "FAEHIGKEITEN",
     "FREIGABE",
+    "FREIGABE_DATEI",
     "KATALOG_DATEI",
     "MESSUNG_WINDOWS",
     "NICHT_VERFUEGBAR",
@@ -294,6 +385,7 @@ __all__ = [
     "bits",
     "c_zeilen",
     "eintrag",
+    "faehigkeit",
     "fehlerhaft",
     "js_zeilen",
     "katalog",
@@ -302,6 +394,7 @@ __all__ = [
     "konstante_kennung",
     "mit_kennungen",
     "nach_name",
+    "nutzt_datei",
     "python_zeilen",
     "umsetzung",
     "wert",

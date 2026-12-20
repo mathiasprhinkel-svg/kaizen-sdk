@@ -147,13 +147,15 @@ def _wirkung(parsed: list[tuple[str, tuple[int, ...]]], pc: int) -> tuple[int, i
     return _stack_effect(name)
 
 
-def check_hostcall(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding]:
+def check_hostcall(parsed: list[tuple[str, tuple[int, ...]]], faehigkeiten: Any = ()) -> list[Finding]:
     """Prüfart `hostcall` (Owner 13.12.2026 12:08 MEZ, „3 hostcall freigeben“): vor dem Lauf, ohne Solver.
 
     Jeder `HOSTCALL` braucht unmittelbar davor ein `PUSHI` mit einer Kennung aus dem Katalog `kaizen.fremd/1`, und kein
     Sprung darf direkt auf den `HOSTCALL` führen (dann käme die Kennung auf einem anderen Pfad von woanders). Ein
     Programm mit `CALLI` kann das nicht zeigen (das Ziel steht erst zur Laufzeit fest) und wird mit `HOSTCALL`
-    abgewiesen. Erlaubt ist nur die Fähigkeit `rein`."""
+    abgewiesen. Erlaubt ist die Fähigkeit `rein`; jede andere (`datei`, Owner 19.12.2026) nur, wenn der Aufrufer sie in
+    `faehigkeiten` ausdrücklich zulässt -- ohne Angabe bleibt alles wie bisher."""
+    erlaubt = {"rein", *(str(f) for f in faehigkeiten)}
     stellen = [pc for pc, (name, _) in enumerate(parsed) if name == "HOSTCALL"]
     if not stellen:
         return []
@@ -171,8 +173,9 @@ def check_hostcall(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding]:
             grund = f"HOSTCALL an Stelle {pc}: das Programm hat CALLI, die Kennung ist nicht sicher konstant"
         elif eintrag(kennung) is None:
             grund = f"HOSTCALL an Stelle {pc}: Kennung {kennung} steht nicht im Katalog kaizen.fremd/1"
-        elif eintrag(kennung)["faehigkeit"] != "rein":
-            grund = f"HOSTCALL an Stelle {pc}: Fähigkeit {eintrag(kennung)['faehigkeit']} nicht erlaubt (nur rein)"
+        elif eintrag(kennung)["faehigkeit"] not in erlaubt:
+            grund = (f"HOSTCALL an Stelle {pc}: Fähigkeit {eintrag(kennung)['faehigkeit']} nicht erlaubt "
+                     f"(erlaubt: {', '.join(sorted(erlaubt))})")
         else:
             continue
         return [Finding(check="hostcall", ok=False, at=pc, proved=True, detail=grund)]
@@ -760,13 +763,14 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
 
 # --------------------------------------------------------------------------- #
 def verify_program(program: list[str], *, unroll: int = DEFAULT_UNROLL,
-                   use_z3: bool = True) -> VerifyReport:
-    """Ein KAIZEN-Programm prüfen. `program` ist die Instruktionsliste."""
+                   use_z3: bool = True, faehigkeiten: Any = ()) -> VerifyReport:
+    """Ein KAIZEN-Programm prüfen. `program` ist die Instruktionsliste. `faehigkeiten` nennt die Fähigkeiten des Katalogs
+    `kaizen.fremd/1`, die der Aufrufer über `rein` hinaus zulässt (etwa `{"datei"}`)."""
     parsed = _parse(program)
     report = VerifyReport(unrolled=unroll)
 
     report.findings.extend(check_jump_targets(parsed))
-    report.findings.extend(check_hostcall(parsed))
+    report.findings.extend(check_hostcall(parsed, faehigkeiten))
     report.findings.extend(check_stack_depth(parsed))
     report.findings.extend(check_reachability(parsed))
 
