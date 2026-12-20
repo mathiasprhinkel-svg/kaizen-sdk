@@ -1,5 +1,7 @@
 # KAIZEN-SDK
 
+![KAIZEN-SDK: A machine language for AI agents. From AI intent to verified executable code.](docs/titelbild.jpg)
+
 KAIZEN ist eine Maschinensprache als Bitcode: für Maschinen geschrieben, nicht für Menschen. Ein Programm **ist** sein
 Bitcode (`.kiz`). Dieses SDK gibt KI-Systemen – Agenten, lokalen Modellen, eigenen Werkzeugketten – alles, um intern in
 KIZ zu arbeiten: Bitcode erzeugen, prüfen, auf der VM gegen Testfälle ausführen und erst am Ende in ein Ziel übersetzen

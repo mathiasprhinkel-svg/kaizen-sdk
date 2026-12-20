@@ -13,9 +13,9 @@ entspricht er der Quelle (`kaizen/…` ist der Paketordner der Modulquelle). Die
 | `CHANGELOG.md` | `module/kaizen/sdk/CHANGELOG.md` | Apache-2.0 | `734cd656d075c77538e2ad907276339d0b8135a4194abc5e376b983c4fe9c80e` |
 | `CONTRIBUTING.md` | `module/kaizen/sdk/CONTRIBUTING.md` | Apache-2.0 | `a624123e7e7139b74fed3f5a474884f85371ff32818ab76be95a33df3a1443a8` |
 | `LICENSE` | `module/kaizen/sdk/LICENSE` | Apache-2.0 | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
-| `MANIFEST.in` | `module/kaizen/sdk/MANIFEST.in` | Apache-2.0 | `9b55cce5aefc9673fb105b0b64f6131e5e591b83717482320158672ec130557a` |
+| `MANIFEST.in` | `module/kaizen/sdk/MANIFEST.in` | Apache-2.0 | `19f2fbf8cdb43f7a95e9292a0629377a1c99311d6e91588e414bddf701f55b8c` |
 | `NOTICE` | `module/kaizen/sdk/NOTICE` | Apache-2.0 | `4c58ac46a0e58bdd193e925109837a670278a7177fccf089f59ece93dad4eed4` |
-| `README.md` | `module/kaizen/sdk/README.md` | Apache-2.0 | `ba85a583c0945625aade18d2b626f9ed542fd6775221b864a72caecd3c4365c6` |
+| `README.md` | `module/kaizen/sdk/README.md` | Apache-2.0 | `e14c2f6c631a4bf80ee8e398c5bc966391cf8d01309a527e53036855519ec40a` |
 | `beispiele/01_bitcode_weg.py` | `module/kaizen/docs/sdk/beispiele/01_bitcode_weg.py` | Apache-2.0 | `fae64d68c9170a8da30b1b4f813e59731fbb42f92de9aa081940bc399140e277` |
 | `beispiele/02_agentendienst.py` | `module/kaizen/docs/sdk/beispiele/02_agentendienst.py` | Apache-2.0 | `e1b3b07118aef770907fa07397f53b34f3813563a99b667d789e464432a6a53a` |
 | `beispiele/03_eigener_wirt.py` | `module/kaizen/docs/sdk/beispiele/03_eigener_wirt.py` | Apache-2.0 | `18ffae3aafeccb821b3dcb6c9be36a08c09e14bbb02bd60b6b9a55f8aac6d11c` |
@@ -28,6 +28,7 @@ entspricht er der Quelle (`kaizen/…` ist der Paketordner der Modulquelle). Die
 | `docs/sdk/ISA.md` | `module/kaizen/docs/sdk/ISA.md` | Apache-2.0 | `fd96cb907bb6d91a71a4f8fcd766214f9c7dd8770516db87d0a3b16a95d1eb70` |
 | `docs/sdk/WERKZEUGE.md` | `module/kaizen/docs/sdk/WERKZEUGE.md` | Apache-2.0 | `042dc8a24faea8315bfd59b3d43caa696abb4d6856146ad78a3aa5be0ad603f4` |
 | `docs/sdk/ZIELMATRIX.md` | `module/kaizen/docs/sdk/ZIELMATRIX.md` | Apache-2.0 | `c2e34d7e13e852e806fb058978edee4764f28f2711ebd2a6ac2bae4a0a78a50b` |
+| `docs/titelbild.jpg` | `module/kaizen/sdk/docs/titelbild.jpg` | Apache-2.0 | `98482500138076f270de9e022ae01115b164c320c8a173e22a9a93b53032e088` |
 | `pyproject.toml` | `module/kaizen/sdk/pyproject.toml` | Apache-2.0 | `cf37571f680efa0513789b70212a4d81cba68547310654ee9e97ef4b8c7cf04c` |
 | `src/kaizen/__init__.py` | `kaizen/__init__.py` | Apache-2.0 | `1f53981949cfc998b0d497be592bac507560209a62e20a39ce6e72a006d5dbf3` |
 | `src/kaizen/__main__.py` | `kaizen/__main__.py` | Apache-2.0 | `abc5e2f946f5ac5f537fa23560bc2c56b47698a3bdf040c1030631c7f7a48ab0` |
