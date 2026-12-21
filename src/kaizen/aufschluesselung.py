@@ -15,7 +15,8 @@ from typing import Any
 
 from .bitcode import pack_bitcode
 from .container import HEADER_BYTES
-from .isa_v5 import OPCODES_V5, OPERAND_FIELDS_V5, validate_program_v5
+from .codec_v6 import validate_program_v6
+from .isa_v6 import all_instructions, operand_fields
 
 BREITE = {0: "Bit", 1: "Byte", 2: "Wort", 3: "Doppelwort"}
 
@@ -46,19 +47,22 @@ def _bedeutung(name: str, operanden: tuple[int, ...]) -> str:
     werte = [str(v) for v in operanden]
     if name in ("RALLOC", "RLOAD", "RSTORE") and len(operanden) == 2:
         werte[1] = BREITE.get(operanden[1], str(operanden[1]))
-    return BEDEUTUNG.get(name, "").format(*werte)
+    from .bitcode import _EXPLAIN
+
+    return BEDEUTUNG[name].format(*werte) if name in BEDEUTUNG else _EXPLAIN.get(name, "")
 
 
 def aufschluesseln(programm: list[str]) -> dict[str, Any]:
     """Klartext-Tabelle (eine Zeile je Befehl) und die Bytes der `.kiz`-Datei mit ihren Abschnitten."""
-    befehle = validate_program_v5(programm)
+    befehle = validate_program_v6(programm)
+    codes = all_instructions()
     kiz = pack_bitcode(programm)
     zeilen, bit = [], 16
     for nr, (name, operanden) in enumerate(befehle):
-        felder = [format(v, f"0{w}b") for v, w in zip(operanden, OPERAND_FIELDS_V5.get(name, ()))]
-        bits = len(OPCODES_V5[name]) + sum(len(f) for f in felder)
+        felder = [format(v, f"0{w}b") for v, w in zip(operanden, operand_fields(name))]
+        bits = len(codes[name]) + sum(len(f) for f in felder)
         zeilen.append({"nr": nr, "befehl": name, "operanden": list(operanden), "bedeutung": _bedeutung(name, operanden),
-                       "opcode_bits": OPCODES_V5[name], "operand_bits": felder, "bits": bits, "bit_ab": bit,
+                       "opcode_bits": codes[name], "operand_bits": felder, "bits": bits, "bit_ab": bit,
                        "byte_in_datei": HEADER_BYTES + bit // 8})
         bit += bits
     nutz_bytes = (bit + 7) // 8

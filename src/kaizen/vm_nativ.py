@@ -29,8 +29,12 @@ class _Grenzen(ctypes.Structure):
     _fields_ = [(n, ctypes.c_uint32) for n in ("max_schritte", "stapel", "aufrufe", "speicher_zellen", "ausgaben", "heap_bloecke")]
 
 
+#: int dienst(void* kontext, uint32_t kennung, int64_t* wert) -- Fähigkeiten zeit und zufall
+_DIENST = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_int64))
+
+
 class _Wirt(ctypes.Structure):
-    _fields_ = [("groesse", ctypes.c_uint32), ("dateiwurzel", ctypes.c_char_p)]
+    _fields_ = [("groesse", ctypes.c_uint32), ("dateiwurzel", ctypes.c_char_p), ("dienst", _DIENST), ("dienst_kontext", ctypes.c_void_p)]
 
 
 class _Ausgabe(ctypes.Structure):
@@ -134,9 +138,9 @@ class NativeVm:
         return int(self._lib.kaizen_arbeitsbedarf(ctypes.byref(self.grenzen(**grenzen))))
 
     def ausfuehren(self, bitcode: bytes, eingaben: list[int] | tuple[int, ...] = (), *, dateiwurzel: str | os.PathLike | None = None,
-                   **grenzen: int) -> Lauf:
+                   dienste: dict | None = None, **grenzen: int) -> Lauf:
         """Ein Lauf. `dateiwurzel`: Ordner für die Fähigkeit datei (HOSTCALL 16 bis 18); ohne sie liefert jeder dieser
-        Aufrufe -1. Eine Bibliothek ohne Dateizugang weist eine Dateiwurzel ab, statt sie still zu übergehen."""
+        Aufrufe -1. `dienste`: Werte der Fähigkeiten zeit und zufall (`fremd.wirtsdienste`). Eine Bibliothek ohne Dateizugang weist eine Dateiwurzel ab, statt sie still zu übergehen."""
         wurzel = None
         if dateiwurzel is not None and os.fspath(dateiwurzel) != "":
             if not self.dateizugang:
@@ -157,10 +161,17 @@ class NativeVm:
         aus = _Ausgabe(werte, g.ausgaben, 0, 0, 0, 0, None)
         argumente = (bitcode, len(bitcode), ein, len(eingaben), ctypes.byref(g), puffer, zahl,
                      ctypes.cast(arbeit, ctypes.c_void_p), ctypes.sizeof(arbeit), ctypes.byref(aus))
-        if wurzel is None:
+        if wurzel is None and not dienste:
             rc = self._lib.kaizen_ausfuehren(*argumente)
         else:
-            wirt = _Wirt(ctypes.sizeof(_Wirt), wurzel)
+            def stellen(_kontext, kennung, wert):
+                if not dienste or kennung not in dienste:
+                    return 0
+                wert[0] = _i64(dienste[kennung]())
+                return 1
+
+            rueckruf = _DIENST(stellen)
+            wirt = _Wirt(ctypes.sizeof(_Wirt), wurzel, rueckruf, None)
             rc = self._lib.kaizen_ausfuehren_wirt(*argumente, ctypes.byref(wirt))
         return Lauf(FEHLERNAMEN.get(rc, str(rc)), [werte[i] for i in range(aus.anzahl)], aus.schritte,
                     (aus.meldung or b"").decode("utf-8", "replace"))

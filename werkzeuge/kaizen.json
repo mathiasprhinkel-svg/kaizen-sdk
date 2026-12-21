@@ -80,6 +80,12 @@
               },
               "text": {
                 "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -183,6 +189,12 @@
               },
               "text": {
                 "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -219,6 +231,12 @@
             "type": "boolean"
           },
           "befunde": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "reparatur": {
             "type": "array",
             "items": {
               "type": "object"
@@ -329,6 +347,12 @@
               },
               "text": {
                 "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -422,6 +446,12 @@
               },
               "text": {
                 "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -470,7 +500,7 @@
     },
     {
       "name": "isa_beschreiben",
-      "beschreibung": "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel. Vor dem ersten kiz_kompilieren einmal lesen.",
+      "beschreibung": "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel, 'grammatik' als GBNF für grammatikgeführte Ausgabe. Vor dem ersten kiz_kompilieren einmal lesen.",
       "eingabe": {
         "type": "object",
         "additionalProperties": false,
@@ -480,7 +510,8 @@
             "enum": [
               "kompakt",
               "json",
-              "zielmatrix"
+              "zielmatrix",
+              "grammatik"
             ]
           }
         }
@@ -523,6 +554,12 @@
               },
               "text": {
                 "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -544,6 +581,122 @@
         },
         "x-pflicht-bei-ok": [
           "form"
+        ]
+      }
+    },
+    {
+      "name": "kiz_naechste",
+      "beschreibung": "Geführte Erzeugung: nennt zu einem Programmanfang die Befehle, die als Nächstes stehen dürfen (aus Stapeltiefe, Sprungzielen, Aufrufen und Handlern), die gesetzten und offenen Sprungmarken und ob das Programm vollständig ist. 'gesperrt' nennt zu jedem Grund die Befehle, die jetzt nicht gehen.",
+      "eingabe": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instruktionen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "die bisherigen Zeilen, auch leer; 'name:' setzt eine Sprungmarke"
+          },
+          "text": {
+            "type": "string",
+            "description": "dasselbe als Text"
+          }
+        }
+      },
+      "ausgabe": {
+        "type": "object",
+        "required": [
+          "vertrag",
+          "ok"
+        ],
+        "properties": {
+          "vertrag": {
+            "type": "string",
+            "const": "kaizen.ki/1"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "fehler": {
+            "type": "object",
+            "required": [
+              "art",
+              "text"
+            ],
+            "properties": {
+              "art": {
+                "type": "string",
+                "enum": [
+                  "ANFRAGE",
+                  "BEFEHL_UNBEKANNT",
+                  "BITCODE_UNGUELTIG",
+                  "INTERN",
+                  "LAUFZEIT",
+                  "SCHRITTGRENZE",
+                  "WERKZEUG_UNBEKANNT",
+                  "ZEITGRENZE",
+                  "ZIEL_NICHT_DARSTELLBAR",
+                  "ZIEL_UNBEKANNT"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "reparatur": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "befehle": {
+            "type": "object"
+          },
+          "sprungmarken": {
+            "type": "object"
+          },
+          "marken": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ende": {
+            "type": "boolean"
+          },
+          "gesperrt": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "erreichbar": {
+            "type": "boolean"
+          },
+          "tiefe": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "instruktionen": {
+            "type": "integer"
+          },
+          "register": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "x-pflicht-bei-ok": [
+          "befehle",
+          "sprungmarken",
+          "marken",
+          "ende",
+          "gesperrt"
         ]
       }
     }

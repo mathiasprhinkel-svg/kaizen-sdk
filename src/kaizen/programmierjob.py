@@ -51,7 +51,7 @@ from .codec_v6 import KaizenRuntimeErrorV6
 from .container import PART_TEXT, pack_container
 from .interpreter import KaizenRuntimeError
 from .isa import KaizenDecodeError
-from .isa_v5 import OPCODES_V5
+from .isa_v5 import OPCODES_V5, SPRUNGBEFEHLE
 from .isa_v5 import split_operand_v5
 from .isa_v6 import EXT_OPCODES
 from .isa_text import EXT_GRUPPEN
@@ -118,7 +118,7 @@ ARBEITER_UMGEBUNG = ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME", "XDG_CACH
 _IM_ARBEITER = False
 _ARBEITER: ContextVar[Any] = ContextVar("kaizen_programmierjob_arbeiter", default=None)
 _ARBEITER_FUNKTIONEN: dict[str, Any] = {}
-_ARBEITER_START = ("import importlib, sys\nsys.path.insert(0, sys.argv[1])\n"
+_ARBEITER_START = ("import importlib, os, sys\nsys.path[:0] = sys.argv[1].split(os.pathsep)\n"
                    "programmierjob = importlib.import_module(sys.argv[2] + '.programmierjob')\n"
                    "programmierjob._arbeiter_schleife()\n")
 
@@ -235,6 +235,11 @@ class _Arbeiter:
         # der Ordner über dem obersten Paketnamen, aus der eigenen Datei bestimmt (23.11.2026, „kaizen autark“): ist KAIZEN
         # Unterpaket eines Namensraums ohne `__file__`, findet der Arbeiter das Elternpaket trotzdem
         quelle = str(Path(__file__).resolve().parents[__package__.count(".") + 1])
+        # das Elternpaket aus demselben Baum wie dieser Prozess: sonst lädt der Arbeiter eines Arbeitsbaums über die Installation
+        # im venv den Stand des Hauptbaums (20.12.2026)
+        eltern = getattr(sys.modules.get(__package__.split(".")[0]), "__file__", None)
+        if eltern:
+            quelle = os.pathsep.join(dict.fromkeys([str(Path(eltern).resolve().parents[1]), quelle]))
         self.job = _job_anlegen(speicher=ARBEITER_SPEICHER_BYTES)
         zusatz = ohne_fenster()
         if self.job is not None:
@@ -1342,7 +1347,7 @@ def register_ersatzfolge(instruktionen: list[str]) -> tuple[list[str] | None, st
         return None, "die Ersatzfolge wäre länger als 65535 Instruktionen"
     aus: list[str] = []
     for (name, ops), t in zip(zerlegt, teile):
-        if name in ("JMP", "JZ", "JNZ", "CALL"):
+        if name in SPRUNGBEFEHLE:
             aus.append(f"{name}:{start[ops[0]]}")
         else:
             aus.extend(t)

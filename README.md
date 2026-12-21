@@ -57,7 +57,7 @@ Kontext eines Modells (auch als Datei: `werkzeuge/isa-kompakt.txt`).
 
 ## Für Agenten
 
-Dieselben fünf Werkzeuge gibt es als Dienst und als Kommandozeile:
+Dieselben sechs Werkzeuge gibt es als Dienst und als Kommandozeile:
 
 ```text
 kaizen serve                          # stdio, JSON-RPC 2.0 je Zeile: initialize, tools/list, tools/call
@@ -69,11 +69,12 @@ kaizen isa --compact
 `kaizen serve` ist ohne Umbau ein MCP-Server (stdio-Transport), z. B. als Eintrag
 `{"command": "kaizen", "args": ["serve"]}`; eine fremde Bibliothek braucht er nicht. Die Dateien unter `werkzeuge/`
 sind dieselben Beschreibungen als fertige Tool-Definitionen. Der Arbeitsweg für ein Modell: `isa_beschreiben` →
-`kiz_kompilieren` → `kiz_pruefen` → `kiz_ausfuehren` (alle Testfälle bestanden) → `kiz_ziel`.
+`kiz_kompilieren` → `kiz_pruefen` → `kiz_ausfuehren` (alle Testfälle bestanden) → `kiz_ziel`. Beim Schreiben nennt
+`kiz_naechste` zu jedem Programmanfang die erlaubten nächsten Befehle; Fehler tragen unter `reparatur` Stelle und Vorschlag.
 
 ## Ziele
 
-`python`, `c` (C99), `javascript` und `arduino` stellen alle 98 Befehle dar; `cuda` erzeugt einen Kernel mit einem
+`python`, `c` (C99), `javascript` und `arduino` stellen alle 113 Befehle dar; `cuda` erzeugt einen Kernel mit einem
 Programm je Thread (ohne Heap und Register) samt Wirtsrahmen und CPU-Rückfall. Für datenparallele Programme gibt es
 `TID` (Thread-Nummer), `INCNT` (Zahl der Eingaben) und `INAT` (das gemeinsame Eingabefeld an einer Stelle lesen). Die Matrix Befehl × Ziel steht in
 der Zielmatrix der Dokumentation und kommt als Daten aus `ki.isa_beschreiben({"form": "zielmatrix"})`. Was je Ziel wirklich

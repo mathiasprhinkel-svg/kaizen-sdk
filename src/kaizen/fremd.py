@@ -35,7 +35,7 @@ NICHT_VERFUEGBAR = {
     "bat": "cmd rechnet nur ganzzahlig, Gleitkomma fehlt dort ganz",
 }
 #: Fehlerschranken in ULP laut CUDA C Programming Guide (doppelte Genauigkeit) -- nicht gemessen, keine Karte im Lauf
-CUDA_ULP = {"sin": 2, "cos": 2, "tan": 2, "log": 1, "exp": 1, "atan2": 2, "pow": 2}
+CUDA_ULP = {"sin": 2, "cos": 2, "tan": 2, "log": 1, "exp": 1, "atan2": 2, "pow": 2}   # ab Kennung 8 nicht nachgeschlagen
 
 #: Gemessen 13.12.2026 auf Windows x86-64 (scratchpad ulp_messung.py, 700 feste Zufallseingaben je Funktion): höchster
 #: ULP-Abstand zur Python-VM (MSVC-UCRT-libm) und Zahl der abweichenden Fälle. gcc = WinLibs mingw-w64 UCRT, zig = zig cc
@@ -50,6 +50,18 @@ MESSUNG_WINDOWS = {
     "math.atan2": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 129]},
     "math.pow": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 2]},
 }
+#: Dieselbe Messung für die Kennungen 8 bis 15 am 20.12.2026 (feste Zufallseingaben über den Definitionsbereich)
+MESSUNG_WINDOWS_2 = {
+    "datum": "20.12.2026", "faelle_je_funktion": 700,
+    "math.asin": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 22]},
+    "math.acos": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 10]},
+    "math.sinh": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 111]},
+    "math.cosh": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [1, 105]},
+    "math.tanh": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [2, 153]},
+    "math.log2": {"c-gcc": [0, 0], "c-zig": [1, 3], "javascript": [1, 3]},
+    "math.log10": {"c-gcc": [0, 0], "c-zig": [1, 3], "javascript": [2, 58]},
+    "math.fmod": {"c-gcc": [0, 0], "c-zig": [0, 0], "javascript": [0, 0]},
+}
 
 #: (Kennung, Name, Stelligkeit, Python, C, JavaScript); Ergebnis immer ein f64
 _DEFINITION: tuple[tuple[int, str, int, str, str, str], ...] = (
@@ -60,14 +72,43 @@ _DEFINITION: tuple[tuple[int, str, int, str, str, str], ...] = (
     (5, "math.exp", 1, "math.exp", "exp", "Math.exp"),
     (6, "math.atan2", 2, "math.atan2", "atan2", "Math.atan2"),
     (7, "math.pow", 2, "math.pow", "pow", "Math.pow"),   # JS: pow(1, NaN), pow(-1, ±inf) wie C99 (Generator)
+    # Owner-Freigabe 20.12.2026 19:36 MEZ, „lückenliste erstellen und fehlende befehle einbauen“
+    (8, "math.asin", 1, "math.asin", "asin", "Math.asin"),
+    (9, "math.acos", 1, "math.acos", "acos", "Math.acos"),
+    (10, "math.sinh", 1, "math.sinh", "sinh", "Math.sinh"),
+    (11, "math.cosh", 1, "math.cosh", "cosh", "Math.cosh"),
+    (12, "math.tanh", 1, "math.tanh", "tanh", "Math.tanh"),
+    (13, "math.log2", 1, "math.log2", "log2", "Math.log2"),
+    (14, "math.log10", 1, "math.log10", "log10", "Math.log10"),
+    (15, "math.fmod", 2, "math.fmod", "fmod", "kzFmod"),   # JS: der Operator %, derselbe Rest wie fmod
 )
+#: Fähigkeiten `zeit` und `zufall` (Owner-Freigabe 20.12.2026 19:36 MEZ): Werte des Wirts, ohne Argumente. Die VM stellt sie
+#: nur, wenn der Aufrufer Dienste mitgibt (`wirtsdienste`), sonst ist der Aufruf ein Laufzeitfehler, den kein TRY fängt.
+FREIGABE_DIENSTE = {"datum": "20.12.2026 19:36 MEZ", "wortlaut": "ja, lückenliste erstellen und fehlende befehle einbauen",
+                    "entscheidung": "docs/BEFEHLSSATZ-LUECKEN.md"}
+#: (Kennung, Name, Fähigkeit, Ergebnis, Python, C, JavaScript)
+_DIENST_DEFINITION: tuple[tuple[int, str, str, str, str, str, str], ...] = (
+    (19, "zeit.unix_ms", "zeit", "Millisekunden seit 1970-01-01 UTC", "__import__('time').time_ns() // 1000000",
+     "kz_zeit_unix_ms()", "BigInt(Date.now())"),
+    (20, "zeit.monoton_us", "zeit", "Mikrosekunden einer Uhr, die nie zurückgeht; nur Abstände haben eine Bedeutung",
+     "__import__('time').perf_counter_ns() // 1000", "kz_zeit_monoton_us()", "BigInt(Math.floor(performance.now() * 1000))"),
+    (21, "zufall.wort", "zufall", "64 zufällige Bit aus der Quelle des Betriebssystems", "s64(__import__('secrets').randbits(64))",
+     "kz_zufall_wort(s)", "s64(crypto.getRandomValues(new BigUint64Array(1))[0])"),
+)
+DIENST_NICHT_VERFUEGBAR = {
+    "arduino": "das Board hat weder Echtzeituhr noch Zufallsquelle des Betriebssystems",
+    "cuda": "im Kernel gibt es weder Uhr noch Zufallsquelle des Betriebssystems",
+    "bash": "nicht umgesetzt; das Ziel kennt bisher keinen HOSTCALL",
+    "powershell": "nicht umgesetzt; das Ziel kennt bisher keinen HOSTCALL",
+    "bat": "nicht umgesetzt; das Ziel kennt bisher keinen HOSTCALL",
+}
 #: Fähigkeit `datei`: Dateizugriff unter einer Dateiwurzel des Wirts (Regeln und Grenze: `dateizugang.py`).
 #: Owner-Wort 19.12.2026 11:1x MEZ, wörtlich „datei-fähigkeit ja, wie vorgeschlagen bauen“.
 FREIGABE_DATEI = {"datum": "19.12.2026 11:1x MEZ", "wortlaut": "datei-fähigkeit ja, wie vorgeschlagen bauen",
                   "entscheidung": "ADR offen (Entwurf in der Lieferung hostcall-datei)"}
 #: Fähigkeiten des Katalogs; `rein` ist immer erlaubt, jede andere nur, wenn der Aufrufer sie ausdrücklich zulässt
-FAEHIGKEITEN = ("rein", "datei")
-#: (Kennung, Name, Namen der Argumente); alle Argumente und das Ergebnis sind i64. 8 bis 15 bleiben für `math` frei.
+FAEHIGKEITEN = ("rein", "datei", "zeit", "zufall")
+#: (Kennung, Name, Namen der Argumente); alle Argumente und das Ergebnis sind i64.
 _DATEI_DEFINITION: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (16, "datei.groesse", ("pfad_adresse", "pfad_laenge")),
     (17, "datei.lesen", ("pfad_adresse", "pfad_laenge", "puffer_adresse", "hoechstens")),
@@ -129,6 +170,7 @@ def katalog_bauen() -> dict[str, Any]:
     eintraege = []
     for kennung, name, stellig, py, c, js in _DEFINITION:
         kurz = name.split(".", 1)[1]
+        messung: dict[str, Any] = MESSUNG_WINDOWS if name in MESSUNG_WINDOWS else MESSUNG_WINDOWS_2
         faelle = [(a,) for a in _PRUEF_EINS] if stellig == 1 else list(_PRUEF_ZWEI)
         pruef = []
         for args in faelle:
@@ -146,11 +188,12 @@ def katalog_bauen() -> dict[str, Any]:
                 "javascript": "Math der Engine; gegen die VM gemessen, Toleranz siehe toleranz_ulp",
                 "arduino": "frei (AVR: double hat 32 Bit; auf dem Wirt emuliert wie C)",
                 "nativ": "Plattform-libm der nativen VM (kaizen_vm.cpp); Toleranz siehe toleranz_ulp",
-                "cuda": f"Gerätefunktion, höchstens {CUDA_ULP[kurz]} ULP laut CUDA-Handbuch (nicht gemessen)",
+                "cuda": (f"Gerätefunktion, höchstens {CUDA_ULP[kurz]} ULP laut CUDA-Handbuch (nicht gemessen)" if kurz in CUDA_ULP
+                         else "Gerätefunktion; Fehlerschranke nicht belegt, nicht gemessen"),
             },
-            "toleranz_ulp": {"python": 0, "c": 1, "javascript": 1, "nativ": 1},
-            "messung_windows": {"datum": MESSUNG_WINDOWS["datum"], "faelle": MESSUNG_WINDOWS["faelle_je_funktion"],
-                                  **{z: {"max_ulp": w[0], "abweichend": w[1]} for z, w in MESSUNG_WINDOWS[name].items()}},
+            "toleranz_ulp": {"python": 0, "c": 1, "javascript": max(1, messung[name]["javascript"][0]), "nativ": 1},
+            "messung_windows": {"datum": messung["datum"], "faelle": messung["faelle_je_funktion"],
+                                  **{z: {"max_ulp": w[0], "abweichend": w[1]} for z, w in messung[name].items()}},
             "fehler": "Laufzeitfehler bei NaN aus Nicht-NaN-Argumenten oder unendlich aus endlichen Argumenten",
             "ziele": {"python": py, "c": c, "javascript": js, "arduino": c, "cuda": c,
                       **{z: f"nicht verfügbar: {grund}" for z, grund in NICHT_VERFUEGBAR.items()}},
@@ -187,7 +230,18 @@ def katalog_bauen() -> dict[str, Any]:
             "freigabe": FREIGABE_DATEI,
             "pruef_faelle": [],
         })
-    return {"schema": SCHEMA, "fassung": 2, "freigabe": FREIGABE, "eintraege": eintraege}
+    for kennung, name, art, ergebnis, py, c, js in _DIENST_DEFINITION:
+        eintraege.append({
+            "kennung": kennung, "name": name,
+            "signatur": {"argumente": [], "ergebnisse": ["i64"], "namen": [], "ergebnis": ergebnis},
+            "wirkung": [0, 1], "faehigkeit": art,
+            "determinismus": {"klasse": "wirt_zustand", "alle": "jeder Aufruf kann einen anderen Wert liefern"},
+            "fehler": "Laufzeitfehler, wenn der Wirt die Fähigkeit nicht stellt; nicht fangbar",
+            "ziele": {"python": py, "c": c, "javascript": js, "nativ": "kaizen_wirt.dienst",
+                      **{z: f"nicht verfügbar: {grund}" for z, grund in DIENST_NICHT_VERFUEGBAR.items()}},
+            "herkunft": "Betriebssystem des Wirts", "freigabe": FREIGABE_DIENSTE, "pruef_faelle": [],
+        })
+    return {"schema": SCHEMA, "fassung": 3, "freigabe": FREIGABE, "eintraege": eintraege}
 
 
 def katalog_schreiben(pfad: Path | str = KATALOG_DATEI) -> Path:
@@ -226,14 +280,33 @@ def faehigkeit(kennung: int) -> str | None:
 
 
 def nutzt_datei(parsed: list[tuple[str, tuple[int, ...]]]) -> bool:
-    """Ob ein Programm einen `HOSTCALL` der Fähigkeit `datei` enthält (Kennung als Operand oder als `PUSHI` davor)."""
+    """Ob ein Programm einen `HOSTCALL` der Fähigkeit `datei` enthält."""
+    return nutzt_faehigkeit(parsed, "datei")
+
+
+def nutzt_faehigkeit(parsed: list[tuple[str, tuple[int, ...]]], *arten: str) -> bool:
+    """Ob ein Programm einen `HOSTCALL` einer dieser Fähigkeiten enthält (Kennung als Operand oder als `PUSHI` davor)."""
     for pc, (name, operanden) in enumerate(parsed):
         if name != "HOSTCALL":
             continue
         kennung = int(operanden[0]) if operanden else konstante_kennung(parsed, pc)
-        if kennung is not None and faehigkeit(kennung) == "datei":
+        if kennung is not None and faehigkeit(kennung) in arten:
             return True
     return False
+
+
+def wirtsdienste(*faehigkeiten: str) -> dict[int, Any]:
+    """Die Dienste dieses Wirts für `run_v6(dienste=...)` und `NativeVm.ausfuehren(dienste=...)`: Kennung -> Funktion ohne
+    Argumente, nur für die genannten Fähigkeiten (`zeit`, `zufall`). Wer sie mitgibt, lässt sie zu."""
+    import secrets
+    import time
+
+    alle = {19: lambda: time.time_ns() // 1_000_000, 20: lambda: time.perf_counter_ns() // 1000,
+            21: lambda: secrets.randbits(64) - (1 << 63)}
+    unbekannt = set(faehigkeiten) - {"zeit", "zufall"}
+    if unbekannt:
+        raise ValueError(f"keine Dienste für {sorted(unbekannt)} (erlaubt: zeit, zufall)")
+    return {k: f for k, f in alle.items() if faehigkeit(k) in faehigkeiten}
 
 
 def nach_name(name: str) -> int | None:
@@ -316,6 +389,8 @@ def python_zeilen(kennung: int, index: int) -> list[str]:
                 (f"stack.append({ausdruck}({e['name']!r}, dargs, dateiwurzel, kz_bytes_lesen, kz_bytes_schreiben, "
                  "kz_adresse_pruefen, kz_fehler))"),
                 f"pc = {index + 1}"]
+    if e["faehigkeit"] != "rein":
+        return [f"stack.pop()   # Kennung {kennung}: {e['name']} (kaizen.fremd/1)", f"stack.append({ausdruck})", f"pc = {index + 1}"]
     return [f"stack.pop()   # Kennung {kennung}: {e['name']} (kaizen.fremd/1)",
             f"fargs = [b2f(stack.pop()) for _ in range({n})][::-1]",
             f"try: r = float(_{ausdruck}(*fargs))",
@@ -334,6 +409,8 @@ def c_zeilen(kennung: int, index: int) -> list[str]:
     if e["faehigkeit"] == "datei":
         return [f"a = kz_pop(s); /* Kennung {kennung}: {e['name']} (kaizen.fremd/1, Fähigkeit datei) */",
                 f"{ausdruck}(s, {kennung});", f"pc = {index + 1};"]
+    if e["faehigkeit"] != "rein":
+        return [f"a = kz_pop(s); /* Kennung {kennung}: {e['name']} (kaizen.fremd/1) */", f"kz_push(s, {ausdruck});", f"pc = {index + 1};"]
     if n == 1:
         lesen, aufruf, nan, endlich = "fa = kz_b2f(kz_pop(s));", f"{ausdruck}(fa)", "!isnan(fa)", "isfinite(fa)"
     else:
@@ -353,10 +430,16 @@ def js_zeilen(kennung: int, index: int) -> list[str]:
                 (f"{{ const kzA = []; for (let kzI = 0; kzI < {n}; kzI++) kzA.unshift(stack.pop()); "
                  f"stack.push({ausdruck}('{e['name']}', kzA)); }}"),
                 f"pc = {index + 1};"]
+    if e["faehigkeit"] != "rein":
+        return [f"stack.pop(); // Kennung {kennung}: {e['name']} (kaizen.fremd/1)", f"stack.push({ausdruck});", f"pc = {index + 1};"]
     if n == 1:
         lesen, aufruf, args = "fa = b2f(stack.pop());", f"{ausdruck}(fa)", ("fa",)
     else:
         lesen, aufruf, args = "fb = b2f(stack.pop()); fa = b2f(stack.pop());", f"{ausdruck}(fa, fb)", ("fa", "fb")
+    if e["name"] == "math.fmod":
+        aufruf = "(fa % fb)"
+    if e["name"] in ("math.asin", "math.acos"):      # V8 gibt für NaN ein anderes Bitmuster zurück; wie C und Python durchreichen
+        aufruf = f"(Number.isNaN(fa) ? fa : {aufruf})"
     if e["name"] == "math.pow":
         # C99/Python: pow(1, y) = 1 und pow(x, 0) = 1 auch mit NaN, pow(-1, ±inf) = 1; Math.pow liefert dort NaN
         aufruf = f"((fa === 1 || fb === 0 || (fa === -1 && (fb === Infinity || fb === -Infinity))) ? 1 : {aufruf})"
@@ -371,12 +454,15 @@ def js_zeilen(kennung: int, index: int) -> list[str]:
 __all__ = [
     "CUDA_ULP",
     "DATEI_NICHT_VERFUEGBAR",
+    "DIENST_NICHT_VERFUEGBAR",
     "DATEI_ZIELE",
     "FAEHIGKEITEN",
     "FREIGABE",
     "FREIGABE_DATEI",
+    "FREIGABE_DIENSTE",
     "KATALOG_DATEI",
     "MESSUNG_WINDOWS",
+    "MESSUNG_WINDOWS_2",
     "NICHT_VERFUEGBAR",
     "SCHEMA",
     "ZIELE",
@@ -395,8 +481,10 @@ __all__ = [
     "mit_kennungen",
     "nach_name",
     "nutzt_datei",
+    "nutzt_faehigkeit",
     "python_zeilen",
     "umsetzung",
     "wert",
     "wirkung",
+    "wirtsdienste",
 ]

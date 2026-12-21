@@ -23,10 +23,12 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, Callable
 
+from .ausnahmen import FANGBAR, HANDLER_MAX
 from .container import MAGIC, PART_ISA, checksum, pack_container, unpack_container
+from .felder import FELDBEFEHLE, als_python_quelltext as felder_als_python
 from .interpreter_v5 import RunResultV5, run_v5
 from .isa import KaizenDecodeError
-from .isa_v5 import decode_program_v5, encode_program_v5, validate_program_v5
+from .isa_v5 import decode_program_v5, encode_program_v5
 from .registers import WIDTH_BITS, WIDTH_CODE
 
 BITCODE_MAGIC = MAGIC
@@ -139,6 +141,79 @@ _EXPLAIN = {
     "ROT": "a b c -> b c a", "NOP": "nichts", "OUT": "Top ausgeben", "IN": "nächste Eingabe lesen",
     "LOADI": "Speicher[Adresse vom Stack] laden", "STOREI": "Wert nach Speicher[Adresse vom Stack]",
     "RET": "Rücksprung", "HALT": "Ende",
+    # erweiterte Befehle (isa_v6)
+    "CALLI": "Unterprogramm an der Adresse vom Stapel aufrufen",
+    "PICK": "n-tes Element kopieren (0 = Top)",
+    "DEPTH": "Stapeltiefe",
+    "NIP": "a b -> b",
+    "TUCK": "a b -> b a b",
+    "PUSHW": "Konstante w (16 Bit) auf den Stapel",
+    "APPW": "a -> (a << 16) | w",
+    "ABS": "Betrag",
+    "MIN": "kleinerer Wert",
+    "MAX": "größerer Wert",
+    "SAR": "a >> b, Vorzeichen nach",
+    "SHRU": "a >> b, Nullen nach",
+    "ROL": "links drehen (64 Bit)",
+    "ROR": "rechts drehen (64 Bit)",
+    "DIVU": "a / b vorzeichenlos",
+    "MODU": "a mod b vorzeichenlos",
+    "LTU": "a < b vorzeichenlos -> 1/0",
+    "GTU": "a > b vorzeichenlos -> 1/0",
+    "CLZ": "führende Nullbits (64)",
+    "POPCNT": "gesetzte Bits (64)",
+    "MULHU": "obere 64 Bit von a * b vorzeichenlos",
+    "BSWAP": "Bytefolge umdrehen",
+    "ITOF": "Ganzzahl -> double",
+    "FTOI": "double -> Ganzzahl (zur Null gerundet)",
+    "FADD": "a + b (double)",
+    "FSUB": "a - b (double)",
+    "FMUL": "a * b (double)",
+    "FDIV": "a / b (double)",
+    "FNEG": "Vorzeichen umkehren (double)",
+    "FLT": "a < b (double) -> 1/0",
+    "FEQ": "a == b (double) -> 1/0",
+    "FSQRT": "Wurzel (double)",
+    "FFLOOR": "abrunden (double)",
+    "FABS": "Betrag (double)",
+    "FRINT": "nächste ganze Zahl, Gleichstand zur geraden (double)",
+    "ALLOC": "Zellen belegen -> Adresse oder 0",
+    "FREE": "Block freigeben",
+    "MEMCPY": "ziel quelle länge: Zellen kopieren",
+    "MEMSET": "ziel wert länge: Zellen füllen",
+    "MEMCMP": "a b länge -> -1/0/1",
+    "LOADB": "Byte an Byteadresse laden",
+    "STOREB": "wert byteadresse: Byte schreiben",
+    "WRAP32": "auf int32 abschneiden",
+    "WRAP64": "auf int64 abschneiden",
+    "SEXT8": "Vorzeichen aus 8 Bit erweitern",
+    "SEXT16": "Vorzeichen aus 16 Bit erweitern",
+    "SEXT32": "Vorzeichen aus 32 Bit erweitern",
+    "ZEXT32": "untere 32 Bit, Nullen davor",
+    "SHRU32": "a >> b auf 32 Bit, Nullen nach",
+    "ROL32": "links drehen (32 Bit)",
+    "ROR32": "rechts drehen (32 Bit)",
+    "DIVU32": "a / b vorzeichenlos (32 Bit)",
+    "MODU32": "a mod b vorzeichenlos (32 Bit)",
+    "LTU32": "a < b vorzeichenlos (32 Bit) -> 1/0",
+    "GTU32": "a > b vorzeichenlos (32 Bit) -> 1/0",
+    "CLZ32": "führende Nullbits (32)",
+    "POPCNT32": "gesetzte Bits (32)",
+    "F32DEMOTE": "auf float runden",
+    "F32PROMOTE": "float -> double",
+    "TID": "Thread-Nummer (VM: 0)",
+    "INAT": "Eingabe an einer Stelle",
+    "INCNT": "Zahl der Eingaben",
+    "HOSTCALL": "a1 … an kennung -> Ergebnis einer Fremdfunktion",
+    "TRY": "Fehlerbehandlung bei n: merkt Stapel- und Aufruftiefe",
+    "ENDTRY": "oberste Fehlerbehandlung weg",
+    "THROW": "code: zur Fehlerbehandlung springen, dort liegt der Code oben",
+    "VFADD": "ziel a b n: ziel[i] = a[i] + b[i] (double)",
+    "VFMUL": "ziel a b n: ziel[i] = a[i] * b[i] (double)",
+    "VFSCALE": "ziel a f n: ziel[i] = a[i] * f (double)",
+    "VFSUM": "a n -> Summe (double)",
+    "VFDOT": "a b n -> Skalarprodukt (double)",
+    "VFMATMUL": "ziel a b m k n: ziel (m*n) = a (m*k) mal b (k*n), zeilenweise (double)",
 }
 #: dieselben Kurzbedeutungen auf Englisch (Kommandozeile mit `--lang en`, Vorgabe seit 23.11.2026)
 _EXPLAIN_EN = {
@@ -150,15 +225,89 @@ _EXPLAIN_EN = {
     "ROT": "a b c -> b c a", "NOP": "nothing", "OUT": "output top", "IN": "read next input",
     "LOADI": "load memory[address from stack]", "STOREI": "store value to memory[address from stack]",
     "RET": "return", "HALT": "end",
+    "CALLI": "call subroutine at address from stack",
+    "PICK": "copy the nth item (0 = top)",
+    "DEPTH": "stack depth",
+    "NIP": "a b -> b",
+    "TUCK": "a b -> b a b",
+    "PUSHW": "push constant w (16 bit)",
+    "APPW": "a -> (a << 16) | w",
+    "ABS": "absolute value",
+    "MIN": "smaller value",
+    "MAX": "larger value",
+    "SAR": "a >> b, sign fill",
+    "SHRU": "a >> b, zero fill",
+    "ROL": "rotate left (64 bit)",
+    "ROR": "rotate right (64 bit)",
+    "DIVU": "a / b unsigned",
+    "MODU": "a mod b unsigned",
+    "LTU": "a < b unsigned -> 1/0",
+    "GTU": "a > b unsigned -> 1/0",
+    "CLZ": "leading zero bits (64)",
+    "POPCNT": "set bits (64)",
+    "MULHU": "upper 64 bits of a * b unsigned",
+    "BSWAP": "reverse byte order",
+    "ITOF": "integer -> double",
+    "FTOI": "double -> integer (toward zero)",
+    "FADD": "a + b (double)",
+    "FSUB": "a - b (double)",
+    "FMUL": "a * b (double)",
+    "FDIV": "a / b (double)",
+    "FNEG": "negate (double)",
+    "FLT": "a < b (double) -> 1/0",
+    "FEQ": "a == b (double) -> 1/0",
+    "FSQRT": "square root (double)",
+    "FFLOOR": "round down (double)",
+    "FABS": "absolute value (double)",
+    "FRINT": "nearest integer, ties to even (double)",
+    "ALLOC": "allocate cells -> address or 0",
+    "FREE": "free block",
+    "MEMCPY": "dest source length: copy cells",
+    "MEMSET": "dest value length: fill cells",
+    "MEMCMP": "a b length -> -1/0/1",
+    "LOADB": "load byte at byte address",
+    "STOREB": "value byte-address: store byte",
+    "WRAP32": "truncate to int32",
+    "WRAP64": "truncate to int64",
+    "SEXT8": "sign-extend from 8 bit",
+    "SEXT16": "sign-extend from 16 bit",
+    "SEXT32": "sign-extend from 32 bit",
+    "ZEXT32": "lower 32 bits, zero-extended",
+    "SHRU32": "a >> b on 32 bit, zero fill",
+    "ROL32": "rotate left (32 bit)",
+    "ROR32": "rotate right (32 bit)",
+    "DIVU32": "a / b unsigned (32 bit)",
+    "MODU32": "a mod b unsigned (32 bit)",
+    "LTU32": "a < b unsigned (32 bit) -> 1/0",
+    "GTU32": "a > b unsigned (32 bit) -> 1/0",
+    "CLZ32": "leading zero bits (32)",
+    "POPCNT32": "set bits (32)",
+    "F32DEMOTE": "round to float",
+    "F32PROMOTE": "float -> double",
+    "TID": "thread number (VM: 0)",
+    "INAT": "input at a position",
+    "INCNT": "number of inputs",
+    "HOSTCALL": "a1 … an id -> result of a foreign function",
+    "TRY": "error handler at n: remembers stack and call depth",
+    "ENDTRY": "drop the innermost handler",
+    "THROW": "code: jump to the handler, where the code is on top",
+    "VFADD": "dest a b n: dest[i] = a[i] + b[i] (double)",
+    "VFMUL": "dest a b n: dest[i] = a[i] * b[i] (double)",
+    "VFSCALE": "dest a f n: dest[i] = a[i] * f (double)",
+    "VFSUM": "a n -> sum (double)",
+    "VFDOT": "a b n -> dot product (double)",
+    "VFMATMUL": "dest a b m k n: dest (m*n) = a (m*k) times b (k*n), row by row (double)",
 }
 #: Kommentare der Klartextform je Sprache (eine Tabelle je Sprache)
 _KLARTEXT = {
     "de": {"kopf": "; KAIZEN bitcode v{v} -- {n} Instruktionen, {b} Bytes", "call": "Funktion {z} aufrufen",
            "JMP": "springe nach {z}", "JZ": "springe wenn Top == 0 nach {z}", "JNZ": "springe wenn Top != 0 nach {z}",
+           "TRY": "Fehlerbehandlung bei {z}",
            "pushi": "{w} auf den Stack", "load": "Speicher[{w}] laden", "store": "Top nach Speicher[{w}]",
            "register": "Register {name}", "erklaerung": _EXPLAIN},
     "en": {"kopf": "; KAIZEN bitcode v{v} -- {n} instructions, {b} bytes", "call": "call function {z}",
            "JMP": "jump to {z}", "JZ": "jump to {z} if top == 0", "JNZ": "jump to {z} if top != 0",
+           "TRY": "error handler at {z}",
            "pushi": "push {w}", "load": "load memory[{w}]", "store": "store top to memory[{w}]",
            "register": "register {name}", "erklaerung": _EXPLAIN_EN},
 }
@@ -172,9 +321,11 @@ def disassemble_bitcode(bitcode: bytes, *, sprache: str = "de") -> list[str]:
     ab ';' liest es nicht."""
     k = _KLARTEXT[sprache if sprache in _KLARTEXT else "de"]
     program = unpack_bitcode(bitcode)
-    parsed = validate_program_v5(program)
+    from .codec_v6 import validate_program_v6
+
+    parsed = validate_program_v6(program)
     call_targets = {ops[0] for name, ops in parsed if name == "CALL"}
-    jump_targets = {ops[0] for name, ops in parsed if name in ("JMP", "JZ", "JNZ")} - call_targets
+    jump_targets = {ops[0] for name, ops in parsed if name in ("JMP", "JZ", "JNZ", "TRY")} - call_targets
     # die Containerversion steht im Kopf (Magic, Teil, Version); bitcode[1] ist die Teilkennung 0x49 (Befund 15.11.2026)
     version = unpack_container(as_isa(bitcode), expect=PART_ISA).version
     lines: list[str] = [k["kopf"].format(v=version, n=len(parsed), b=len(bitcode))]
@@ -186,7 +337,7 @@ def disassemble_bitcode(bitcode: bytes, *, sprache: str = "de") -> list[str]:
         zusatz = (" (FP)" if ops and ops[0] == 0 else " (SP)" if ops and ops[0] == 1 else "")
         if name == "CALL":
             text, note = f"CALL:@F{ops[0]}", k["call"].format(z=f"F{ops[0]}")
-        elif name in ("JMP", "JZ", "JNZ"):
+        elif name in ("JMP", "JZ", "JNZ", "TRY"):
             label = f"F{ops[0]}" if ops[0] in call_targets else f"L{ops[0]}"
             text, note = f"{name}:@{label}", k[name].format(z=label)
         elif name == "PUSHI":
@@ -195,6 +346,10 @@ def disassemble_bitcode(bitcode: bytes, *, sprache: str = "de") -> list[str]:
             text, note = f"LOAD:{ops[0]}", k["load"].format(w=ops[0]) + zusatz
         elif name == "STORE":
             text, note = f"STORE:{ops[0]}", k["store"].format(w=ops[0]) + zusatz
+        elif name == "PUSHW":
+            text, note = f"PUSHW:{ops[0]}", k["pushi"].format(w=ops[0])
+        elif name == "APPW":
+            text, note = f"APPW:{ops[0]}", k["erklaerung"]["APPW"].replace("w", str(ops[0]))
         elif ops:
             text, note = name + ":" + ":".join(str(o) for o in ops), k["register"].format(name=name)
         else:
@@ -294,11 +449,40 @@ def compile_bitcode_to_python(bitcode: bytes, *, function_name: str = "kaizen_pr
         from .dateizugang import als_python_quelltext
 
         lines[len(lines) - 5:len(lines) - 5] = [als_python_quelltext("    "), *_PYTHON_DATEI_SPEICHER]
-    _python_verteilen(lines, parsed, 0, len(parsed), 0)
+    namen = {name for name, _ in parsed}
+    if namen & set(FELDBEFEHLE):
+        lines[len(lines) - 5:len(lines) - 5] = [felder_als_python(), "    def kz_feldfehler(text): raise RuntimeError(text)"]
+    mit_try = bool(namen & {"TRY", "ENDTRY", "THROW"})
+    if mit_try:
+        lines[len(lines) - 5:len(lines) - 5] = _PYTHON_AUSNAHMEN
+        lines += ["        oben, tiefe = stack[-8:], len(stack)", "        try:"]
+    _python_verteilen(lines, parsed, 0, len(parsed), 1 if mit_try else 0, mit_try)
+    if mit_try:
+        lines += ["        except RuntimeError as fehler:",
+                  "            pc = kz_fangen(str(fehler), oben, tiefe)",
+                  "            if pc is None: raise"]
     lines.append("    return {'result': stack[-1] if stack else None, 'output': out, 'steps': steps, 'stack': list(stack)}")
     return "\n".join(lines) + "\n"
 
 
+#: Ausnahmen im Python-Ziel (nur Programme mit TRY, ENDTRY oder THROW); Regeln: `ausnahmen.py`
+_PYTHON_AUSNAHMEN = [
+    "    handler = []   # (Ziel, Stapeltiefe, Aufruftiefe)",
+    f"    KZ_FANGBAR = {FANGBAR!r}",
+    "    def kz_zum_handler(code, tiefe):",
+    "        if not handler: raise RuntimeError(f'uncaught THROW {code}')",
+    "        ziel, stapeltiefe, aufruftiefe = handler.pop()",
+    "        if tiefe < stapeltiefe: raise RuntimeError('stack is below the TRY level')",
+    "        del stack[stapeltiefe:]",
+    "        del calls[aufruftiefe:]",
+    "        stack.append(code)",
+    "        return ziel",
+    "    def kz_fangen(text, oben, tiefe):",
+    "        code = next((c for teil, c in KZ_FANGBAR if teil in text), 0)",
+    "        if not code or not handler or tiefe < handler[-1][1]: return None",
+    "        stack[tiefe - len(oben):] = oben",
+    "        return kz_zum_handler(code, tiefe)",
+]
 #: Speicherzugang der Fähigkeit datei im Python-Ziel: dieselben Ausdrücke wie LOADB und STOREB
 _PYTHON_DATEI_SPEICHER = [
     "    def kz_fehler(text): raise RuntimeError(text)",
@@ -318,7 +502,8 @@ _PYTHON_DATEI_SPEICHER = [
 ]
 
 
-def _python_verteilen(lines: list[str], parsed: list[tuple[str, list[int]]], lo: int, hi: int, tiefe: int) -> None:
+def _python_verteilen(lines: list[str], parsed: list[tuple[str, list[int]]], lo: int, hi: int, tiefe: int,
+                      fang: bool = False) -> None:
     """ADR-0443: der pc-Verteiler als ausgewogener Baum (`if pc < mitte`) mit Blättern aus höchstens 32 Fällen.
     Vorher eine einzige `elif`-Kette: ab einigen tausend Instruktionen brach Pythons Parser ab ('too complex to
     parse'), und jeder Schritt prüfte im Mittel die Hälfte aller Fälle."""
@@ -328,13 +513,15 @@ def _python_verteilen(lines: list[str], parsed: list[tuple[str, list[int]]], lo:
             name, operands = parsed[index]
             lines.append(f"{einzug}{'if' if index == lo else 'elif'} pc == {index}:")
             lines.extend(einzug + "    " + b for b in _python_body(name, operands, index))
+            if name == "RET" and fang:
+                lines.append(einzug + "    while handler and handler[-1][2] > len(calls): handler.pop()")
         lines.append(f"{einzug}else: raise RuntimeError('program ran past its last instruction without HALT')")
         return
     mitte = (lo + hi) // 2
     lines.append(f"{einzug}if pc < {mitte}:")
-    _python_verteilen(lines, parsed, lo, mitte, tiefe + 1)
+    _python_verteilen(lines, parsed, lo, mitte, tiefe + 1, fang)
     lines.append(f"{einzug}else:")
-    _python_verteilen(lines, parsed, mitte, hi, tiefe + 1)
+    _python_verteilen(lines, parsed, mitte, hi, tiefe + 1, fang)
 
 
 def _python_extended(name: str, index: int) -> list[str] | None:
@@ -389,9 +576,13 @@ def _python_extended(name: str, index: int) -> list[str] | None:
         "FEQ": [ftwo, "stack.append(1 if a == b else 0)"],
         "FSQRT": [fone, "if x < 0: raise RuntimeError('FSQRT of a negative number')",
                   "stack.append(f2b(_math.sqrt(x)))"],
-        "FFLOOR": [fone, "stack.append(f2b(float(_math.floor(x))))"],
+        "FFLOOR": [fone, "if _math.isnan(x) or _math.isinf(x): raise RuntimeError('FFLOOR on NaN or infinity')",
+                   "y = float(_math.floor(x))", "stack.append(f2b(_math.copysign(y, x) if y == 0.0 else y))"],
+        "FRINT": [fone, "if _math.isnan(x) or _math.isinf(x): raise RuntimeError('FRINT on NaN or infinity')",
+                  "y = float(round(x))", "stack.append(f2b(_math.copysign(y, x) if y == 0.0 else y))"],
         "FABS": [fone, "stack.append(f2b(abs(x)))"],
-        "F32DEMOTE": [fone,
+        "F32DEMOTE": [fone, "try: _struct.pack('<f', x)",
+                      "except OverflowError: raise RuntimeError('F32DEMOTE: value too large for float')",
                       "stack.append(f2b(_struct.unpack('<f', _struct.pack('<f', x))[0]))"],
         "F32PROMOTE": [fone, "stack.append(f2b(x))"],
         # -- Speicher ------------------------------------------------------
@@ -458,6 +649,15 @@ def _python_extended(name: str, index: int) -> list[str] | None:
         return ["target = stack.pop()",
                 "if len(calls) >= max_call_depth: raise RuntimeError('call depth exceeded')",
                 f"calls.append({index + 1})", "pc = target"]
+    if name == "ENDTRY":
+        return ["if not handler: raise RuntimeError('ENDTRY without TRY')", "handler.pop()", nxt]
+    if name == "THROW":
+        return ["kz_code = s64(stack.pop())", "pc = kz_zum_handler(kz_code, len(stack))"]
+    if name in FELDBEFEHLE:
+        anzahl = FELDBEFEHLE[name]
+        return [f"if len(stack) < {anzahl}: raise RuntimeError('stack underflow')",
+                f"vargs = [s64(v) for v in stack[-{anzahl}:]]; del stack[-{anzahl}:]",
+                f"steps += feld_rechnen({name!r}, vargs, stack, mem, memory_cells, kz_feldfehler)", nxt]
     body = table.get(name)
     return None if body is None else body + [nxt]
 
@@ -505,8 +705,13 @@ def _python_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
         if name not in ("RET", "HALT"):
             body.append(nxt)
         return body
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [f"stack.append({operands[0]})", nxt]
+    if name == "APPW":
+        return [f"stack.append(s64((stack.pop() << 16) | {operands[0]}))", nxt]
+    if name == "TRY":
+        return [f"if len(handler) >= {HANDLER_MAX}: raise RuntimeError('too many nested TRY')",
+                f"handler.append(({operands[0]}, len(stack), len(calls)))", nxt]
     if name == "LOAD":
         return [f"stack.append(mem.get({operands[0]}, 0))", nxt]
     if name == "STORE":

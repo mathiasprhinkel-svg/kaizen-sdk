@@ -5,7 +5,7 @@ Art: Anleitung (aktuell). Stand 25.11.2026; gilt für die Modulversion 0.3.0 (`m
 
 KAIZEN ist so geschnitten, dass ein KI-System es als interne Maschinensprache benutzen kann, ohne weitere Abhängigkeit: Bitcode
 erzeugen, prüfen, auf der VM gegen Testfälle ausführen, erst am Ende ein Ziel erzeugen. Dafür gibt es vier Zugänge
-auf dieselben fünf Funktionen und eine Schnittstelle zum Wirt.
+auf dieselben sechs Funktionen und eine Schnittstelle zum Wirt.
 
 | Zugang | Wo | Für wen |
 |---|---|---|
@@ -26,12 +26,35 @@ trägt `vertrag` und `ok`; ein Fehler kommt als `{"ok": false, "fehler": {"art",
 | `pruefen` | `kiz_pruefen` | `bitcode_hex`, optional `z3`, `entrollen` | `gueltig`, `befunde` (Sprungziele, Stapeltiefe, Erreichbarkeit, Division durch null), `bewiesen` |
 | `ausfuehren` | `kiz_ausfuehren` | `bitcode_hex`, `testfaelle` (`eingaben`, `erwartet`) oder `eingaben`; `max_schritte`, `frist_s` | je Lauf Ausgabe, Schritte, `bestanden`; `alle_bestanden` |
 | `ziel` | `kiz_ziel` | `bitcode_hex`, `ziel`, `optionen`; ohne `ziel` die Zielliste | `quelltext` mit Sprache, Zahlentyp, Abweichung; oder `ziele` mit `darstellbar` und Grund |
-| `isa_beschreiben` | `isa_beschreiben` | `form`: `kompakt`, `json`, `zielmatrix` | Text, Tabelle oder Matrix |
+| `isa_beschreiben` | `isa_beschreiben` | `form`: `kompakt`, `json`, `zielmatrix`, `grammatik` | Text, Tabelle, Matrix oder GBNF |
+| `naechste` | `kiz_naechste` | `instruktionen` oder `text`: der bisherige Anfang, auch leer | `befehle` (Name → Operandenbreiten), `sprungmarken`, `marken` (offen), `ende`, `tiefe`, `gesperrt` (je Grund die Befehle) |
 
 Zwischen den Schritten ist `bitcode_hex` die einzige Programmform; lesbarer Quelltext entsteht nur in `ziel`.
 Grenzen: höchstens 50 000 000 Schritte, 60 s Wandzeit (`frist_s` führt die VM in einem eigenen Prozess aus, der nach der
 Frist endet), 256 Testfälle. Fehlerarten: `ANFRAGE`, `BITCODE_UNGUELTIG`, `BEFEHL_UNBEKANNT`, `LAUFZEIT`, `SCHRITTGRENZE`,
 `ZEITGRENZE`, `ZIEL_UNBEKANNT`, `ZIEL_NICHT_DARSTELLBAR`, `WERKZEUG_UNBEKANNT`, `INTERN`.
+
+### Geführte Erzeugung
+
+Ein Modell, das KAIZEN Zeile für Zeile schreibt, braucht keinen ungültigen Befehl zu wählen. `kiz_naechste` rechnet über alle
+Wege des Anfangs die kleinste Stapeltiefe aus und nennt nur, was dort stehen darf. Beispiel, nach `PUSHI:200`:
+
+```text
+befehle:   PUSHI, DUP, OUT, JZ, …      (ADD fehlt)
+gesperrt:  „nimmt 2 vom Stapel“: ADD, SUB, MUL, …
+ende:      false
+```
+
+Wer grammatikgeführt ausgibt (GBNF), lädt einmal `isa_beschreiben` mit `form: "grammatik"`: Sie sichert Namen, Operandenzahl
+und Wertebereiche. Stapeltiefe und Sprungziele hängen vom Anfang ab und kommen aus `kiz_naechste`.
+
+Scheitert `kompilieren` oder `pruefen`, steht unter `fehler.reparatur` beziehungsweise `reparatur` je Stelle `zeile` (ab 0, ohne
+Kommentare), `inhalt`, `art`, `text` und `vorschlag`, etwa: `300 ist zu groß für PUSHI (höchstens 255)` → `PUSHW (bis 65535),
+darüber PUSHW und APPW`.
+
+Grenzen: Geprüft ist der Aufbau, nicht die Aufgabe; Division durch null und falsche Ergebnisse zeigen erst Lauf und Testfälle.
+Nach dem Aufruf einer noch nicht gesetzten Marke und nach `CALLI` ist die Tiefe unbekannt, dort sperrt die Führung nichts wegen
+der Tiefe. Programme mit mehr als 100 000 Aufrufwegen lehnt sie mit einer Meldung ab.
 
 Der Vertrag ist versioniert: Felder kommen dazu, vorhandene ändern ihre Bedeutung nicht; ein Bruch bekommt eine neue
 Nummer. Der Programmierjob (`programmierjob.job`) bleibt daneben der
@@ -91,7 +114,7 @@ Standardbibliothek; Bit-I/O und Formatfehler sind die eigene Fassung `_bitstrom.
 ## Ziele
 
 Jedes Ziel ist ein Übersetzer aus dem Bitcode (`bitcode.TARGETS`). Vollständig geführt werden Python, C99, JavaScript
-und Arduino (alle 98 Befehle); CUDA erzeugt einen Kernel mit einem Programm je Thread samt Wirtsrahmen und
+und Arduino (alle 113 Befehle); CUDA erzeugt einen Kernel mit einem Programm je Thread samt Wirtsrahmen und
 Startparametern (`cuda_target.cuda_parameter`, Schema `kaizen.cuda-start/1`), ohne Heap und Register. Die Matrix
 Befehl × Ziel mit benannter Abweichung je Ziel ist erzeugt: [sdk/ZIELMATRIX.md](sdk/ZIELMATRIX.md). Die Skriptziele
 bash, powershell und bat sowie die Rahmenziele stehen in [PROGRAMMIERJOB.md](PROGRAMMIERJOB.md).
@@ -136,7 +159,8 @@ Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
   - Fehlerfälle und Umsetzung je Ziel,
   - Prüffälle, die Python rechnet.
 
-  Eine Kennung wird nie neu vergeben. Fassung 1 hat diese Einträge, Fassung 2 dazu die drei der Fähigkeit `datei`:
+  Eine Kennung wird nie neu vergeben. Fassung 1 hat die Einträge 1 bis 7, Fassung 2 dazu 16 bis 18 (Fähigkeit `datei`),
+  Fassung 3 dazu 8 bis 15 und die Fähigkeiten `zeit` (19, 20) und `zufall` (21):
 
   | Kennung | Name |
   |---|---|
@@ -147,8 +171,14 @@ Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
   | 5 | `math.exp` |
   | 6 | `math.atan2` |
   | 7 | `math.pow` |
+  | 8 bis 12 | `math.asin`, `math.acos`, `math.sinh`, `math.cosh`, `math.tanh` |
+  | 13 bis 15 | `math.log2`, `math.log10`, `math.fmod` |
+  | 16 bis 18 | `datei.groesse`, `datei.lesen`, `datei.schreiben` |
+  | 19, 20 | `zeit.unix_ms`, `zeit.monoton_us` (ohne Argumente) |
+  | 21 | `zufall.wort` (64 zufällige Bit) |
 
-  Alle haben die Signatur f64 → f64 bzw. (f64, f64) → f64. Gleitkomma liegt als IEEE-754-Bitmuster in der Zelle.
+  Die `math`-Einträge haben die Signatur f64 → f64 bzw. (f64, f64) → f64. Zeit und Zufall laufen nur, wenn der Aufrufer sie
+  zulässt. Gleitkomma liegt als IEEE-754-Bitmuster in der Zelle.
   `sqrt`, `floor`, `ceil` und `fabs` bleiben bei den F-Befehlen.
 - **Fehler:** In jedem Ziel gilt dieselbe Regel wie bei Pythons `math`. Ein Laufzeitfehler entsteht bei NaN aus
   Argumenten, die nicht NaN sind, und bei unendlich aus lauter endlichen Argumenten. Beispiele: `log(0)`, `sin(inf)`,
@@ -160,7 +190,7 @@ Jeder ältere Bitcode bleibt bytegleich gültig, die Containerversion bleibt 5.
   - JavaScript: `Math`, für `pow` mit den C99-Sonderfällen.
   - Native VM (`kaizen_vm.cpp`): `std::sin` usw.
   - bash, powershell und bat: nicht verfügbar. Der Übersetzer lehnt mit Begründung ab.
-- **Determinismus:** gemessen am 13.12.2026 auf Windows x86-64, 700 Zufallseingaben je Funktion, ULP-Abstand zur VM:
+- **Determinismus der Einträge 1 bis 7** (die Werte für 8 bis 15 stehen je Eintrag im Katalog): gemessen am 13.12.2026 auf Windows x86-64, 700 Zufallseingaben je Funktion, ULP-Abstand zur VM:
 
   | Ziel | höchstens |
   |---|---|

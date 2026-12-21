@@ -221,7 +221,7 @@ def compile_bitcode_to_cuda(bitcode: bytes, *, function_name: str = "kaizen_kern
     """Bitcode -> CUDA C++ (ein Programm je Thread). `with_host` hängt den Wirtsrahmen an (Speicher, Start, Rücklesen);
     ohne ihn bleiben Thread-Funktion und Kernel zum Einbinden. `nvrtc` liefert die Form für Übersetzer ohne C-Bibliothek
     (NVRTC, cupy `RawKernel`): keine Kopfdateien, kein Wirtsrahmen. Die Größen des Thread-Zustands sind wählbar."""
-    from .targets import C_INAT_GRENZE, C_INAT_LESEN, C_TID, _c_body
+    from .targets import C_INAT_GRENZE, C_INAT_LESEN, C_RET_FANG, C_TID, AUSNAHMEBEFEHLE, _c_body, c_zusaetze
 
     if not function_name.isidentifier():
         raise KaizenDecodeError("cuda target: function_name ist kein Bezeichner")
@@ -234,7 +234,10 @@ def compile_bitcode_to_cuda(bitcode: bytes, *, function_name: str = "kaizen_kern
         if kopf.count(_KOPFDATEIEN) != 1:
             raise KaizenDecodeError("cuda target: Kopfdateien im Kern nicht gefunden")  # pragma: no cover
         kopf, with_host = kopf.replace(_KOPFDATEIEN, _OHNE_KOPFDATEIEN), False
-    zeilen = [kopf,
+    namen = {name for name, _ in parsed}
+    mit_try = bool(namen & AUSNAHMEBEFEHLE)
+    zusatz = c_zusaetze(namen, "KZ_DEV")
+    zeilen = [kopf, *([zusatz] if zusatz else []),
               f"KZ_DEV int {function_name}_thread(const int64_t *in, int n_in, int64_t *out, int *n_out,",
               "        const int64_t *feld, int64_t feld_n, int tid) {",
               "    kz_state zustand;",
@@ -251,6 +254,9 @@ def compile_bitcode_to_cuda(bitcode: bytes, *, function_name: str = "kaizen_kern
               "    while (!ende) {",
               "        if (++s->steps > s->max_steps) { *n_out = s->outc; return 2; }",
               "        switch (pc) {"]
+    if mit_try:
+        zeilen[-3:-3] = ["    kz_fang fang;", "    fang.n = 0;"]
+        zeilen[-1:-1] = ["        fang.sp0 = s->sp;"]
     for index, (name, operanden) in enumerate(parsed):
         zeilen.append(f"        case {index}: {{")
         for teil in _c_body(name, operanden, index):
@@ -262,11 +268,13 @@ def compile_bitcode_to_cuda(bitcode: bytes, *, function_name: str = "kaizen_kern
                     C_INAT_GRENZE: 'if (addr < 0 || addr >= feld_n) { s->error = "INAT outside the field"; break; }',
                     C_INAT_LESEN: "kz_push(s, feld[addr]);"}.get(teil, teil)
             zeilen.append("            " + teil)
+        if name == "RET" and mit_try:
+            zeilen.append("            " + C_RET_FANG)
         zeilen.append("            break;")
         zeilen.append("        }")
     zeilen += ["        default: *n_out = s->outc; return 3;",
                "        }",
-               "        if (s->error) { *n_out = s->outc; return 1; }",
+               ("        if (s->error && !kz_fangen(s, &fang, &pc)) { *n_out" if mit_try else "        if (s->error) { *n_out") + " = s->outc; return 1; }",
                "    }",
                "    (void)feld; (void)feld_n; (void)tid;",
                "    *n_out = s->outc;",

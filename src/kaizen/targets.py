@@ -49,6 +49,8 @@ from __future__ import annotations
 from typing import Any
 
 from .bitcode import REGISTERBEFEHLE, REGISTERBITS, as_isa, unpack_bitcode
+from .ausnahmen import FANGBAR, HANDLER_MAX
+from .felder import FELDBEFEHLE
 from .isa import KaizenDecodeError
 from .rahmen import (compile_bitcode_to_dialog, compile_bitcode_to_dialog_c, compile_bitcode_to_dialog_python,
                      compile_bitcode_to_konsole, compile_bitcode_to_konsole_c, compile_bitcode_to_leinwand,
@@ -306,6 +308,59 @@ _C_DATEI_VORSPANN = """#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
 """
+#: wie _C_DATEI_VORSPANN, dazu rand_s der Windows-Laufzeit (muss vor <stdlib.h> stehen)
+_C_DIENST_VORSPANN = """#if defined(_WIN32) && !defined(_CRT_RAND_S)
+#define _CRT_RAND_S
+#endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+"""
+_C_DIENST = r'''
+#ifndef KZ_HILFE_DIENSTE
+#define KZ_HILFE_DIENSTE
+/* Fähigkeiten zeit und zufall des Katalogs kaizen.fremd/1 (Kennungen 19 bis 21) */
+#ifdef _WIN32
+#include <windows.h>
+#undef IN
+#undef OUT
+static int64_t kz_zeit_unix_ms(void) {
+    FILETIME t;
+    GetSystemTimeAsFileTime(&t);
+    return (int64_t)((((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime) / 10000u) - (int64_t)11644473600000;
+}
+static int64_t kz_zeit_monoton_us(void) {
+    LARGE_INTEGER n, f;
+    QueryPerformanceCounter(&n); QueryPerformanceFrequency(&f);
+    return (int64_t)(n.QuadPart / f.QuadPart * 1000000 + n.QuadPart % f.QuadPart * 1000000 / f.QuadPart);
+}
+static int64_t kz_zufall_wort(kz_state *s) {
+    unsigned int h = 0, l = 0;
+    if (rand_s(&h) || rand_s(&l)) { s->error = "HOSTCALL: the host does not provide this capability"; return 0; }
+    return (int64_t)(((uint64_t)h << 32) | l);
+}
+#else
+#include <time.h>
+static int64_t kz_zeit_unix_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+static int64_t kz_zeit_monoton_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+static int64_t kz_zufall_wort(kz_state *s) {
+    int64_t w = 0;
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f || fread(&w, sizeof w, 1, f) != 1) s->error = "HOSTCALL: the host does not provide this capability";
+    if (f) fclose(f);
+    return w;
+}
+#endif
+#endif
+'''
 _C_DATEI = r'''
 /* Fähigkeit datei des Katalogs kaizen.fremd/1 (Kennungen 16 bis 18). Regeln wie dateizugang.py, Zeile für Zeile
  * nachgebaut: Dateiwurzel vom Wirt (kz_dateiwurzel; mit main() aus KAIZEN_DATEIWURZEL), ohne sie liefert jeder Aufruf -1. */
@@ -474,6 +529,112 @@ static void kz_datei_aufruf(kz_state *s, int art) {
 '''
 
 #: die datenparallelen Befehle im C-Kern -- als Konstanten, weil das CUDA-Ziel genau diese Zeilen ersetzt
+#: Ausnahmen im C-Kern (nur Programme mit TRY, ENDTRY oder THROW); Regeln: `ausnahmen.py`. `@DEV@` ist `static` bzw. im
+#: CUDA-Ziel `KZ_DEV`.
+_C_AUSNAHMEN = """
+/* Ausnahmen (TRY, ENDTRY, THROW): Handler-Keller neben Stapel und Aufrufkeller. */
+typedef struct {
+    int n;                      /* belegte Handler */
+    int sp0;                    /* Stapeltiefe vor dem laufenden Befehl */
+    int ziel[%d], sp[%d], cp[%d];
+} kz_fang;
+
+@DEV@ int kz_enthaelt(const char *text, const char *teil) {
+    int i, k;
+    for (i = 0; text[i]; i++) {
+        for (k = 0; teil[k] && text[i + k] == teil[k]; k++) { ; }
+        if (!teil[k]) return 1;
+    }
+    return 0;
+}
+
+/* Code eines fangbaren Fehlers oder 0 */
+@DEV@ int64_t kz_fehlercode(const char *text) {
+%s
+    return 0;
+}
+
+@DEV@ int kz_zum_handler(kz_state *s, kz_fang *f, int64_t code, int *pc) {
+    if (f->n <= 0) { s->error = "uncaught THROW"; return 0; }
+    f->n--;
+    if (f->sp0 < f->sp[f->n]) { s->error = "stack is below the TRY level"; return 0; }
+    s->sp = f->sp[f->n]; s->cp = f->cp[f->n]; *pc = f->ziel[f->n]; s->error = NULL;
+    kz_push(s, code);
+    return s->error == NULL;
+}
+
+@DEV@ int kz_fangen(kz_state *s, kz_fang *f, int *pc) {
+    int64_t code = kz_fehlercode(s->error);
+    if (!code || f->n <= 0 || f->sp0 < f->sp[f->n - 1]) return 0;
+    return kz_zum_handler(s, f, code, pc);
+}
+""" % (HANDLER_MAX, HANDLER_MAX, HANDLER_MAX,
+       "\n".join(f'    if (kz_enthaelt(text, "{teil}")) return {code};' for teil, code in FANGBAR))
+#: Feldbefehle im C-Kern (nur Programme, die sie benutzen); Reihenfolge der Prüfungen und Rechnungen wie `felder.py`.
+_C_FELDER = """
+/* Jedes Produkt wird einzeln gerundet: wo der Übersetzer Multiplizieren und Addieren verschmelzen darf, hält volatile
+ * die Zwischenwerte auseinander. */
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(__FMA__) && !defined(__AVX2__) && !defined(__CUDACC__)
+#define KZ_PRODUKT double
+#else
+#define KZ_PRODUKT volatile double
+#endif
+
+@DEV@ int kz_bereich(kz_state *s, int64_t a, int64_t n) {
+    if (n > 0 && (a < 0 || a >= KZ_MEM || n > KZ_MEM - a)) { s->error = "address outside memory"; return 0; }
+    return 1;
+}
+
+/* art: 0 VFADD, 1 VFMUL, 2 VFSCALE, 3 VFSUM, 4 VFDOT, 5 VFMATMUL */
+@DEV@ void kz_feld(kz_state *s, int art) {
+    int64_t n = kz_pop(s), k = 0, m = 0, a = 0, b = 0, d = 0, i, j, q;
+    double summe = 0.0;
+    KZ_PRODUKT p = 0.0;
+    if (art == 5) { k = kz_pop(s); m = kz_pop(s); }
+    if (art != 3) b = kz_pop(s);
+    a = kz_pop(s);
+    if (art != 3 && art != 4) d = kz_pop(s);
+    if (s->error) return;
+    if (n < 0 || k < 0 || m < 0) { s->error = "vector instruction with a negative length"; return; }
+    if (art == 5) {
+        if (m == 0 || n == 0) return;
+        if (m > KZ_MEM || k > KZ_MEM || n > KZ_MEM) { s->error = "address outside memory"; return; }
+        if (!kz_bereich(s, d, m * n) || !kz_bereich(s, a, m * k) || !kz_bereich(s, b, k * n)) return;
+        for (i = 0; i < m; i++)
+            for (j = 0; j < n; j++) {
+                summe = 0.0;
+                for (q = 0; q < k; q++) { p = kz_b2f(s->mem[a + i * k + q]) * kz_b2f(s->mem[b + q * n + j]); summe += p; }
+                s->mem[d + i * n + j] = kz_f2b(summe);
+            }
+        s->steps += (long)(m * k * n / 16);
+        return;
+    }
+    if (art != 3 && art != 4 && !kz_bereich(s, d, n)) return;
+    if (!kz_bereich(s, a, n) || (art != 2 && art != 3 && !kz_bereich(s, b, n))) return;
+    for (i = 0; i < n; i++) {
+        double x = kz_b2f(s->mem[a + i]), y = art == 2 ? kz_b2f(b) : art == 3 ? 0.0 : kz_b2f(s->mem[b + i]);
+        if (art == 0) s->mem[d + i] = kz_f2b(x + y);
+        else if (art < 3) s->mem[d + i] = kz_f2b(x * y);
+        else if (art == 3) summe += x;
+        else { p = x * y; summe += p; }
+    }
+    s->steps += (long)(n / 16);
+    if (art >= 3) kz_push(s, kz_f2b(summe));
+}
+"""
+#: nach RET: das TRY der verlassenen Funktion gilt nicht mehr
+C_RET_FANG = "while (fang.n > 0 && fang.cp[fang.n - 1] > s->cp) fang.n--;"
+AUSNAHMEBEFEHLE = frozenset({"TRY", "ENDTRY", "THROW"})
+
+
+def c_zusaetze(namen: set[str], dev: str = "static") -> str:
+    """Hilfsfunktionen des C-Kerns, die nur Programme mit Ausnahmen bzw. Feldbefehlen brauchen."""
+    # der Wächter, weil mehrere erzeugte Funktionen in einer Übersetzungseinheit stehen dürfen
+    return "".join(f"\n#ifndef {marke}\n#define {marke}{text}#endif\n" for marke, text, noetig in (
+        ("KZ_HILFE_FELDER", _C_FELDER, namen & set(FELDBEFEHLE)), ("KZ_HILFE_AUSNAHMEN", _C_AUSNAHMEN, namen & AUSNAHMEBEFEHLE))
+        if noetig).replace("@DEV@", dev)
+
+
 C_TID = "kz_push(s, 0); /* TID: ein Programm, ein Thread */"
 C_INAT_GRENZE = 'if (addr < 0 || addr >= (int64_t)s->inputc) { s->error = "INAT outside the field"; break; }'
 C_INAT_LESEN = "kz_push(s, s->inputs[addr]);"
@@ -544,8 +705,19 @@ def _c_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     extended = _c_extended(name, index)
     if extended is not None:
         return extended
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [f"kz_push(s, {operands[0]}LL);", nxt]
+    if name == "APPW":
+        return ["a = kz_pop(s);", f"kz_push(s, (int64_t)(((uint64_t)a << 16) | {operands[0]}u));", nxt]
+    if name == "TRY":
+        return [f'if (fang.n >= {HANDLER_MAX}) {{ s->error = "too many nested TRY"; break; }}',
+                f"fang.ziel[fang.n] = {operands[0]}; fang.sp[fang.n] = s->sp; fang.cp[fang.n] = s->cp; fang.n++;", nxt]
+    if name == "ENDTRY":
+        return ['if (fang.n <= 0) { s->error = "ENDTRY without TRY"; break; }', "fang.n--;", nxt]
+    if name == "THROW":
+        return ["a = kz_pop(s);", "if (s->error) break;", "fang.sp0 = s->sp;", "kz_zum_handler(s, &fang, a, &pc);"]
+    if name in FELDBEFEHLE:
+        return [f"kz_feld(s, {list(FELDBEFEHLE).index(name)}); /* {name} */", nxt]
     if name == "LOAD":
         return [f"kz_push(s, s->mem[{operands[0]}]);", nxt]
     if name == "STORE":
@@ -618,9 +790,22 @@ def _c_extended(name: str, index: int) -> list[str] | None:
         "FEQ": [ftwo, "kz_push(s, fa == fb ? 1 : 0);"],
         "FSQRT": [fone, 'if (fa < 0.0) { s->error = "FSQRT of a negative number"; break; }',
                   "kz_push(s, kz_f2b(sqrt(fa)));"],
-        "FFLOOR": [fone, "kz_push(s, kz_f2b(floor(fa)));"],
+        "FFLOOR": [fone, 'if (fa - fa != 0.0) { s->error = "FFLOOR on NaN or infinity"; break; }',
+                   "kz_push(s, kz_f2b(floor(fa)));"],
+        # wie rint() bei Rundung zur geraden Zahl, ohne die Funktion (avr-libc kennt sie nicht); Vorzeichen der Null bleibt
+        "FRINT": [fone, 'if (fa - fa != 0.0) { s->error = "FRINT on NaN or infinity"; break; }',
+                  "fb = floor(fa);",
+                  "if (fa - fb > 0.5 || (fa - fb == 0.5 && floor(fb / 2.0) * 2.0 != fb)) fb += 1.0;",
+                  "kz_push(s, fb == 0.0 ? (int64_t)((uint64_t)kz_f2b(fa) & ((uint64_t)1 << 63)) : kz_f2b(fb));"],
+        "MULHU": [utwo, "{ uint64_t h1 = ua >> 32, h2 = ub >> 32, l1 = ua & 0xFFFFFFFFu, l2 = ub & 0xFFFFFFFFu;",
+                  "  uint64_t m1 = h1 * l2 + ((l1 * l2) >> 32), m2 = l1 * h2 + (m1 & 0xFFFFFFFFu);",
+                  "  kz_push(s, (int64_t)(h1 * h2 + (m1 >> 32) + (m2 >> 32))); }"],
+        "BSWAP": ["ua = (uint64_t)kz_pop(s); ub = 0;",
+                  "for (i = 0; i < 8; i++) { ub = (ub << 8) | (ua & 0xFFu); ua >>= 8; }", "kz_push(s, (int64_t)ub);"],
         "FABS": [fone, "kz_push(s, kz_f2b(fa < 0.0 ? -fa : fa));"],
-        "F32DEMOTE": [fone, "kz_push(s, kz_f2b((double)(float)fa));"],
+        "F32DEMOTE": [fone, "fb = (double)(float)fa;",
+                      'if (fb - fb != 0.0 && fa - fa == 0.0) { s->error = "F32DEMOTE: value too large for float"; break; }',
+                      "kz_push(s, kz_f2b(fb));"],
         "F32PROMOTE": [fone, "kz_push(s, kz_f2b(fa));"],
         "ALLOC": ["kz_push(s, kz_alloc(s, kz_pop(s)));"],
         "FREE": ["kz_free(s, kz_pop(s));"],
@@ -644,12 +829,13 @@ def _c_extended(name: str, index: int) -> list[str] | None:
                    "    if (s->mem[a + i] != s->mem[b + i]) {",
                    "        c = s->mem[a + i] < s->mem[b + i] ? -1 : 1; break; }",
                    "}",
+                   "if (s->error) break;",
                    "kz_push(s, c);"],
         "LOADB": ["addr = kz_pop(s);",
-                  'if (addr / 8 < 0 || addr / 8 >= KZ_MEM) { s->error = "address outside memory"; break; }',
+                  'if (addr < 0 || addr / 8 >= KZ_MEM) { s->error = "address outside memory"; break; }',
                   "kz_push(s, (int64_t)(((uint64_t)s->mem[addr / 8] >> ((addr % 8) * 8)) & 0xFF));"],
         "STOREB": ["addr = kz_pop(s); c = kz_pop(s);",
-                   'if (addr / 8 < 0 || addr / 8 >= KZ_MEM) { s->error = "address outside memory"; break; }',
+                   'if (addr < 0 || addr / 8 >= KZ_MEM) { s->error = "address outside memory"; break; }',
                    "n = (addr % 8) * 8;",
                    "ua = (uint64_t)s->mem[addr / 8];",
                    "s->mem[addr / 8] = (int64_t)((ua & ~((uint64_t)0xFF << n)) "
@@ -700,11 +886,17 @@ def compile_bitcode_to_c(bitcode: bytes, *, function_name: str = "kaizen_program
     weiteres Zutun übersetzbar und ausführbar. Ohne `main` bleibt eine
     reine Funktion zum Einbinden.
     """
-    from .fremd import nutzt_datei
+    from .fremd import nutzt_datei, nutzt_faehigkeit
 
     parsed = _parsed(bitcode, "c")
     mit_dateien = nutzt_datei(parsed)
-    lines = [(_C_DATEI_VORSPANN if mit_dateien else "") + _C_PROLOGUE, _C_HELPERS, *([_C_DATEI] if mit_dateien else []),
+    namen = {name for name, _ in parsed}
+    mit_try = bool(namen & AUSNAHMEBEFEHLE)
+    zusatz = c_zusaetze(namen)
+    mit_diensten = nutzt_faehigkeit(parsed, "zeit", "zufall")
+    lines = [(_C_DIENST_VORSPANN if mit_diensten else _C_DATEI_VORSPANN if mit_dateien else "") + _C_PROLOGUE, _C_HELPERS,
+             *([_C_DATEI] if mit_dateien else []), *([_C_DIENST] if mit_diensten else []),
+             *([zusatz] if zusatz else []),
              f"static void {function_name}_run(kz_state *s) {{",
              "    int64_t a = 0, b = 0, c = 0, addr = 0, n = 0, ln = 0, src = 0, dst = 0;",
              "    uint64_t ua = 0, ub = 0;",
@@ -719,14 +911,19 @@ def compile_bitcode_to_c(bitcode: bytes, *, function_name: str = "kaizen_program
         # nur in Programmen mit Registerbefehlen: Platz -> Breite in Bit (0 = frei) und Platz -> Wert
         lines[-5:-5] = ["    static int kz_rw[256];", "    static int64_t kz_rv[256];"]
         lines[-3:-3] = ["    memset(kz_rw, 0, sizeof(kz_rw)); memset(kz_rv, 0, sizeof(kz_rv));"]
+    if mit_try:
+        lines[-3:-3] = ["    kz_fang fang;", "    fang.n = 0;"]
+        lines[-1:-1] = ["        fang.sp0 = s->sp;"]
     for index, (name, operands) in enumerate(parsed):
         lines.append(f"        case {index}: {{")
         lines.extend("            " + part for part in _c_body(name, operands, index))
+        if name == "RET" and mit_try:
+            lines.append("            " + C_RET_FANG)
         lines.append("            break;")
         lines.append("        }")
     lines += ['        default: s->error = "program ran past its last instruction without HALT"; goto done;',
               "        }",
-              "        if (s->error) break;",
+              "        if (s->error && !kz_fangen(s, &fang, &pc)) break;" if mit_try else "        if (s->error) break;",
               "    }",
               "done:",
               "    return;",
@@ -842,6 +1039,8 @@ _JS_SEMANTIK: dict[str, tuple[list[str], str]] = {
     "MOD": (["if (b === 0n) throw new Error('MOD by zero');", "a = s64(a); b = s64(b);"], "s64(a - b * tdiv(a, b))"),
     "NEG": ([], "s64(-a)"), "ABS": (["a = s64(a);"], "s64(a < 0n ? -a : a)"),
     "MIN": (["a = s64(a); b = s64(b);"], "a < b ? a : b"), "MAX": (["a = s64(a); b = s64(b);"], "a > b ? a : b"),
+    "MULHU": ([], "s64((u64(a) * u64(b)) >> 64n)"),
+    "BSWAP": (["ua = u64(a); n = 0n;", "for (let k = 0; k < 8; k++) { n = (n << 8n) | (ua & 0xFFn); ua >>= 8n; }"], "s64(n)"),
     "DIVU": (["if (b === 0n) throw new Error('DIVU by zero');"], "s64(u64(a) / u64(b))"),
     "MODU": (["if (b === 0n) throw new Error('MODU by zero');"], "s64(u64(a) % u64(b))"),
     "AND": ([], "s64(u64(a) & u64(b))"), "OR": ([], "s64(u64(a) | u64(b))"), "XOR": ([], "s64(u64(a) ^ u64(b))"),
@@ -920,8 +1119,20 @@ def _js_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     extended = _js_extended(name, index)
     if extended is not None:
         return extended
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [f"stack.push({operands[0]}n);", nxt]
+    if name == "APPW":
+        return ["a = stack.pop();", f"stack.push(s64((a << 16n) | {operands[0]}n));", nxt]
+    if name == "TRY":
+        return [f"if (fang.length >= {HANDLER_MAX}) throw new Error('too many nested TRY');",
+                f"fang.push([{operands[0]}, stack.length, calls.length]);", nxt]
+    if name == "ENDTRY":
+        return ["if (fang.length === 0) throw new Error('ENDTRY without TRY');", "fang.pop();", nxt]
+    if name == "THROW":
+        return ["if (stack.length === 0) throw new Error('stack underflow');", "a = s64(stack.pop());", "pc = kzZumHandler(a, stack.length);"]
+    if name in FELDBEFEHLE:
+        return [f"if (stack.length < {FELDBEFEHLE[name]}) throw new Error('stack underflow');",
+                f"steps += kzFeld('{name}', stack.splice(stack.length - {FELDBEFEHLE[name]}).map(s64));", nxt]
     if name == "LOAD":
         return [f"stack.push(mem.get('{operands[0]}') ?? 0n);", nxt]
     if name == "STORE":
@@ -989,9 +1200,15 @@ def _js_extended(name: str, index: int) -> list[str] | None:
         "FEQ": [ftwo, "stack.push(fa === fb ? 1n : 0n);"],
         "FSQRT": [fone, "if (fa < 0) throw new Error('FSQRT of a negative number');",
                   "stack.push(f2b(Math.sqrt(fa)));"],
-        "FFLOOR": [fone, "stack.push(f2b(Math.floor(fa)));"],
+        "FFLOOR": [fone, "if (!Number.isFinite(fa)) throw new Error('FFLOOR on NaN or infinity');",
+                   "stack.push(f2b(Math.floor(fa)));"],
+        "FRINT": [fone, "if (!Number.isFinite(fa)) throw new Error('FRINT on NaN or infinity');",
+                  "fb = Math.floor(fa);", "if (fa - fb > 0.5 || (fa - fb === 0.5 && fb % 2 !== 0)) fb += 1;",
+                  "stack.push(f2b(fb === 0 ? (fa < 0 || Object.is(fa, -0) ? -0 : 0) : fb));"],
         "FABS": [fone, "stack.push(f2b(Math.abs(fa)));"],
-        "F32DEMOTE": [fone, "stack.push(f2b(Math.fround(fa)));"],
+        "F32DEMOTE": [fone, "fb = Math.fround(fa);",
+                      "if (Number.isFinite(fa) && !Number.isFinite(fb)) throw new Error('F32DEMOTE: value too large for float');",
+                      "stack.push(f2b(fb));"],
         "F32PROMOTE": [fone, "stack.push(f2b(fa));"],
         "ALLOC": ["stack.push(halloc(stack.pop()));"],
         "FREE": ["hfree(stack.pop());"],
@@ -1020,11 +1237,11 @@ def _js_extended(name: str, index: int) -> list[str] | None:
                    "}",
                    "stack.push(c);"],
         "LOADB": ["addr = stack.pop();",
-                  "if (addr / 8n < 0n || addr / 8n >= BigInt(memoryCells)) "
+                  "if (addr < 0n || addr / 8n >= BigInt(memoryCells)) "
                   "throw new Error('address outside memory');",
                   "stack.push((u64(cell(addr / 8n)) >> ((addr % 8n) * 8n)) & 0xFFn);"],
         "STOREB": ["addr = stack.pop(); c = stack.pop();",
-                   "if (addr / 8n < 0n || addr / 8n >= BigInt(memoryCells)) "
+                   "if (addr < 0n || addr / 8n >= BigInt(memoryCells)) "
                    "throw new Error('address outside memory');",
                    "n = (addr % 8n) * 8n;",
                    "ua = u64(cell(addr / 8n));",
@@ -1152,6 +1369,64 @@ JS_DATEI_AUFRUF = [
 ]
 
 
+#: Ausnahmen im JavaScript-Ziel (nur Programme mit TRY, ENDTRY oder THROW); Regeln: `ausnahmen.py`
+_JS_AUSNAHMEN = [
+    "  const fang = [];",
+    "  const kzFangbar = [" + ", ".join(f"['{teil}', {code}n]" for teil, code in FANGBAR) + "];",
+    "  const kzZumHandler = (code, tiefe) => {",
+    "    if (fang.length === 0) throw new Error('uncaught THROW ' + code);",
+    "    const [ziel, stapeltiefe, aufruftiefe] = fang.pop();",
+    "    if (tiefe < stapeltiefe) throw new Error('stack is below the TRY level');",
+    "    stack.length = stapeltiefe; calls.length = aufruftiefe; stack.push(code);",
+    "    return ziel;",
+    "  };",
+    "  const kzFangen = (text, oben, tiefe) => {",
+    "    const treffer = kzFangbar.find(([teil]) => text.includes(teil));",
+    "    if (!treffer || fang.length === 0 || tiefe < fang[fang.length - 1][1]) return null;",
+    "    stack.splice(tiefe - oben.length, stack.length, ...oben);",
+    "    return kzZumHandler(treffer[1], tiefe);",
+    "  };",
+]
+#: Feldbefehle im JavaScript-Ziel; Reihenfolge der Prüfungen und Rechnungen wie `felder.py`
+_JS_FELDER = [
+    "  const kzBereich = (adr, anzahl) => { if (anzahl > 0n && (adr < 0n || adr >= BigInt(memoryCells) || anzahl > BigInt(memoryCells) - adr)) "
+    "throw new Error('address outside memory'); };",
+    "  const kzFeld = (name, arg) => {",
+    "    const zahl = (k) => b2f(mem.get(String(k)) ?? 0n), len = arg[arg.length - 1];",
+    "    if (name === 'VFMATMUL') {",
+    "      const [d, x, y, m, k, w] = arg;",
+    "      if (m < 0n || k < 0n || w < 0n) throw new Error('VFMATMUL with a negative length');",
+    "      if (m === 0n || w === 0n) return 0;",
+    "      if ([m, k, w].some((v) => v > BigInt(memoryCells))) throw new Error('address outside memory');",
+    "      kzBereich(d, m * w); kzBereich(x, m * k); kzBereich(y, k * w);",
+    "      const D = Number(d), X = Number(x), Y = Number(y), M = Number(m), K = Number(k), W = Number(w);",
+    "      for (let i = 0; i < M; i++) for (let j = 0; j < W; j++) {",
+    "        let summe = 0;",
+    "        for (let q = 0; q < K; q++) summe += zahl(X + i * K + q) * zahl(Y + q * W + j);",
+    "        mem.set(String(D + i * W + j), f2b(summe));",
+    "      }",
+    "      return Math.floor(M * K * W / 16);",
+    "    }",
+    "    if (len < 0n) throw new Error(name + ' with a negative length');",
+    "    let summe = 0;",
+    "    if (name === 'VFSUM' || name === 'VFDOT') {",
+    "      kzBereich(arg[0], len); if (name === 'VFDOT') kzBereich(arg[1], len);",
+    "      const X = Number(arg[0]), Y = name === 'VFDOT' ? Number(arg[1]) : 0;",
+    "      for (let i = 0; i < len; i++) summe += name === 'VFDOT' ? zahl(X + i) * zahl(Y + i) : zahl(X + i);",
+    "      stack.push(f2b(summe));",
+    "    } else {",
+    "      kzBereich(arg[0], len); kzBereich(arg[1], len); if (name !== 'VFSCALE') kzBereich(arg[2], len);",
+    "      const D = Number(arg[0]), X = Number(arg[1]), Y = Number(arg[2]), f = b2f(arg[2]);",
+    "      for (let i = 0; i < len; i++) {",
+    "        const x = zahl(X + i), y = name === 'VFSCALE' ? f : zahl(Y + i);",
+    "        mem.set(String(D + i), f2b(name === 'VFADD' ? x + y : x * y));",
+    "      }",
+    "    }",
+    "    return Math.floor(Number(len) / 16);",
+    "  };",
+]
+
+
 def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaizenProgram",
                                   export: bool = True) -> str:
     """Bitcode -> JavaScript.
@@ -1161,7 +1436,7 @@ def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaize
     Ziel exakt dasselbe wie die VM -- der Preis ist, dass Ausgaben als
     BigInt herauskommen und beim Anzeigen in Strings gewandelt werden.
     """
-    from .fremd import nutzt_datei
+    from .fremd import nutzt_datei, nutzt_faehigkeit
 
     parsed = _parsed(bitcode, "javascript")
     mit_dateien = nutzt_datei(parsed)
@@ -1211,13 +1486,24 @@ def compile_bitcode_to_javascript(bitcode: bytes, *, function_name: str = "kaize
         lines.insert(len(lines) - 4, "  const regw = new Map(), regv = new Map();   // Register: Platz -> Breite in Bit, Platz -> Wert")
     if mit_dateien:
         lines[len(lines) - 4:len(lines) - 4] = JS_DATEI_AUFRUF
+    namen = {name for name, _ in parsed}
+    mit_try = bool(namen & AUSNAHMEBEFEHLE)
+    if namen & set(FELDBEFEHLE):
+        lines[len(lines) - 4:len(lines) - 4] = _JS_FELDER
+    if mit_try:
+        lines[len(lines) - 4:len(lines) - 4] = _JS_AUSNAHMEN
+        lines[-1:-1] = ["    const kzOben = stack.slice(-8), kzTiefe = stack.length;", "    try {"]
     for index, (name, operands) in enumerate(parsed):
         lines.append(f"      case {index}: {{")
         lines.extend("        " + part for part in _js_body(name, operands, index))
+        if name == "RET" and mit_try:
+            lines.append("        while (fang.length && fang[fang.length - 1][2] > calls.length) fang.pop();")
         lines.append("        break;")
         lines.append("      }")
     lines += ["      default: throw new Error('program ran past its last instruction without HALT');",
               "    }",
+              *(["    } catch (fehler) {", "      const ziel = kzFangen(String(fehler.message), kzOben, kzTiefe);",
+                 "      if (ziel === null) throw fehler;", "      pc = ziel;", "    }"] if mit_try else []),
               "  }",
               "  return { result: stack.length ? stack[stack.length - 1] : null, "
               "output: out, steps, stack: [...stack] };",

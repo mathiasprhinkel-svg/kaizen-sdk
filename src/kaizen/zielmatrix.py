@@ -12,8 +12,7 @@ from typing import Any
 
 from .bitcode import TARGETS, compile_bitcode_to
 from .isa import KaizenDecodeError
-from .isa_v5 import OPERAND_FIELDS_V5
-from .isa_v6 import all_instructions
+from .isa_v6 import all_instructions, operand_fields
 
 #: die Ziele, die der Vertrag `kaizen.ki/1` als vollständig führt (Owner 12.11.2026: Python, C99, JavaScript, Arduino, CUDA)
 HAUPTZIELE = ("python", "c", "javascript", "arduino", "cuda")
@@ -26,7 +25,7 @@ _zwischen: dict[tuple[str, ...], dict[str, Any]] = {}
 def kleinstes_programm(befehl: str) -> list[str]:
     if befehl == "HOSTCALL":
         return ["PUSHI:1", "HOSTCALL", "HALT"]   # die Kennung muss eine Konstante sein (Katalog kaizen.fremd/1)
-    return [befehl + "".join(":0" for _ in OPERAND_FIELDS_V5.get(befehl, ())), "HALT"]
+    return [befehl + "".join(":0" for _ in operand_fields(befehl)), "HALT"]
 
 
 def matrix(ziele: tuple[str, ...] | None = None) -> dict[str, Any]:

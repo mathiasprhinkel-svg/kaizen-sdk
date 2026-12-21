@@ -68,13 +68,30 @@ Nebeneffekt:
 Werkzeug, um Systemverhalten nachzubilden, nicht eine neue Grundregel --
 ein Programm, das sie nicht benutzt, rechnet exakt wie in v5.
 
+Ausnahmen: `TRY`, `ENDTRY`, `THROW`
+-----------------------------------
+Owner 20.12.2026 19:36 MEZ: „ja, lückenliste erstellen und fehlende befehle
+einbauen“. Der Bedarf steht in `docs/BEFEHLSSATZ-LUECKEN.md`. Die
+Handler-Kette ist ein kleiner Keller neben Stapel und Aufrufkeller
+(höchstens 32 Einträge aus Ziel, Stapeltiefe, Aufruftiefe); die Ziele
+bleiben damit dieselbe Schleife in verschiedenen Schreibweisen. Die Regeln
+stehen in `ausnahmen.py`:
+
+* `TRY:ziel` merkt Ziel, Stapeltiefe und Aufruftiefe; `ENDTRY` nimmt den
+  obersten Handler weg; ein `RET` aus der Funktion des `TRY` ebenso.
+* `THROW` nimmt den Code vom Stapel, setzt Stapel und Aufrufkeller auf die
+  gemerkte Tiefe, legt den Code ab und springt zum Ziel.
+* Fehler der Maschine, die in jedem Ziel gleich eintreten, sind ebenso
+  fangbar: -1 Division durch null, -2 Adresse/Stelle außerhalb, -3
+  ungültiger Wert. Grenzen der Maschine (Schritte, Stapel, Aufruftiefe,
+  Ausgabepuffer) und Programmfehler (leerer Stapel, `RET` ohne `CALL`)
+  sind nie fangbar: sie liegen je Ziel woanders.
+
 Was hier NICHT dazukommt
 ------------------------
-**Ausnahmen** (`THROW`/`CATCH`) und **Nebenlaeufigkeit**. Beides braucht
-Zustand jenseits von Stapel und Speicher (Handler-Kette bzw. Scheduler)
+**Nebenlaeufigkeit** mit gemeinsamem Speicher: sie braucht einen Scheduler
 und liesse sich in den Backends nicht mehr als reine Zustandsmaschine
-abbilden -- der Python-, C- und JS-Erzeuger wären dann drei verschiedene
-Laufzeitsysteme statt drei Schreibweisen derselben Schleife.
+abbilden.
 """
 from __future__ import annotations
 
@@ -103,6 +120,10 @@ EXT_OPCODES: dict[str, int] = {
     "DEPTH": 0x02,     # Stapeltiefe auf den Stapel
     "NIP": 0x03,       # a b -> b
     "TUCK": 0x04,      # a b -> b a b
+    # Konstanten mit 16-Bit-Operand (Owner-Freigabe 20.12.2026 19:36 MEZ, „fehlende befehle einbauen“): PUSHI trägt nur
+    # 8 Bit; eine 64-Bit-Konstante (Adresse, Hashwert, Gleitkommazahl) brauchte bis zu 29 Befehle, jetzt höchstens 4.
+    "PUSHW": 0x05,     # :w -> w (0 bis 65535)
+    "APPW": 0x06,      # :w, a -> (a << 16) | w
 
     # -- 0x10-0x1F: Ganzzahl-Ergänzungen ----------------------------------
     "ABS": 0x10,
@@ -120,6 +141,8 @@ EXT_OPCODES: dict[str, int] = {
     "GTU": 0x1A,
     "CLZ": 0x1B,       # führende Nullen (64 Bit) -- Zweierpotenzen, Bitsaetze
     "POPCNT": 0x1C,    # gesetzte Bits
+    "MULHU": 0x1D,     # obere 64 Bit des vorzeichenlosen 128-Bit-Produkts -- Langzahlen, Hashing, Skalieren
+    "BSWAP": 0x1E,     # Bytefolge umdrehen -- Dateiformate und Netzformate mit höchstwertigem Byte zuerst
 
     # -- 0x20-0x2F: Gleitkomma (IEEE-754 double als Bitmuster) -------------
     "ITOF": 0x20,      # Ganzzahl -> Bitmuster
@@ -134,6 +157,7 @@ EXT_OPCODES: dict[str, int] = {
     "FSQRT": 0x29,
     "FFLOOR": 0x2A,
     "FABS": 0x2B,
+    "FRINT": 0x2C,     # nächste ganze Zahl, bei Gleichstand die gerade (wie rint und Pythons round)
 
     # -- 0x30-0x3F: Speicher -----------------------------------------------
     # Ein echter Heap: ohne ihn gibt es keine Datenstruktur, deren Größe
@@ -188,13 +212,28 @@ EXT_OPCODES: dict[str, int] = {
     # Katalog `kaizen.fremd/1` (fremd.py, fremd.kiz), der Signatur, Stapelwirkung, Fähigkeit und Determinismus führt.
     # Unbekannte oder nicht konstante Kennung: der Verifier weist ab, die VM bricht mit Laufzeitfehler ab.
     "HOSTCALL": 0x80,  # a1 … an kennung -> r1 … rm (Wirkung aus dem Katalog)
+
+    # -- 0x90-0x9F: Ausnahmen (Owner-Freigabe 20.12.2026 19:36 MEZ) --------
+    "TRY": 0x90,       # :ziel, merkt Ziel, Stapeltiefe und Aufruftiefe
+    "ENDTRY": 0x91,    # oberster Handler weg
+    "THROW": 0x92,     # code -> Sprung zum obersten Handler, dort liegt der Code oben
+
+    # -- 0xA0-0xAF: Felder aus double im Speicher (Owner-Freigabe 20.12.2026 19:36/19:38 MEZ) ------------------
+    # Ein Wert je Zelle als Bitmuster; gerechnet wird streng in aufsteigender Reihenfolge, damit jedes Ziel dieselbe
+    # Rundung hat. Die Arbeit zählt auf das Schrittbudget (ein Schritt je 16 Rechnungen). Regeln: `felder.py`.
+    "VFADD": 0xA0,     # ziel a b n: ziel[i] = a[i] + b[i]
+    "VFMUL": 0xA1,     # ziel a b n: ziel[i] = a[i] * b[i]
+    "VFSCALE": 0xA2,   # ziel a f n: ziel[i] = a[i] * f
+    "VFSUM": 0xA3,     # a n -> Summe
+    "VFDOT": 0xA4,     # a b n -> Skalarprodukt
+    "VFMATMUL": 0xA5,  # ziel a b m k n: ziel (m*n) = a (m*k) mal b (k*n), zeilenweise
 }
 
 #: Erweiterte Instruktionen mit Operandenfeldern (nach den 8 Escape-Bits).
-#: Bisher keine -- alle erweiterten Befehle nehmen ihre Werte vom Stapel.
-#: Das ist Absicht: ein Operandenfeld wäre im Escape-Pfad teuer (15 Bit
-#: Opcode plus Feld), und der Stapel ist ohnehin da.
-EXT_OPERAND_FIELDS: dict[str, tuple[int, ...]] = {}
+#: Nur wo der Operand eine Konstante ist: alle anderen erweiterten Befehle
+#: nehmen ihre Werte vom Stapel, denn ein Operandenfeld ist im
+#: Escape-Pfad teuer (15 Bit Opcode plus Feld).
+EXT_OPERAND_FIELDS: dict[str, tuple[int, ...]] = {"PUSHW": (16,), "APPW": (16,), "TRY": (16,)}
 
 EXT_BY_CODE: dict[int, str] = {code: name for name, code in EXT_OPCODES.items()}
 
@@ -221,6 +260,10 @@ EXT_STACK_EFFECT: dict[str, tuple[int, int]] = {
     "TID": (0, 1), "INAT": (1, 1), "INCNT": (0, 1),
     # nur die Kennung; die Argumente und Ergebnisse kommen aus dem Katalog (`fremd.wirkung`, Verifier `_wirkung`)
     "HOSTCALL": (1, 0),
+    "PUSHW": (0, 1), "APPW": (1, 1), "MULHU": (2, 1), "BSWAP": (1, 1), "FRINT": (1, 1),
+    # am Ziel von TRY liegt der Code oben auf der gemerkten Tiefe (Verifier `check_stack_depth`)
+    "TRY": (0, 0), "ENDTRY": (0, 0), "THROW": (1, 0),
+    "VFADD": (4, 0), "VFMUL": (4, 0), "VFSCALE": (4, 0), "VFSUM": (2, 1), "VFDOT": (3, 1), "VFMATMUL": (6, 0),
 }
 
 MASK64 = (1 << 64) - 1

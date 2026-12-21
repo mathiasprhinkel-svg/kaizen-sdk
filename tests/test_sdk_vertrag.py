@@ -86,7 +86,7 @@ class Vertrag(unittest.TestCase):
         for ziel in ("python", "c", "javascript", "arduino"):
             self.assertEqual([], m["abdeckung"][ziel]["fehlt"], ziel)
         self.assertEqual(len(all_instructions()), m["befehle"])
-        self.assertEqual(99, m["befehle"])
+        self.assertEqual(113, m["befehle"])
 
     def test_datenparallele_befehle(self):
         summe = ki.kompilieren({"text": "PUSHI:0 STORE:10 PUSHI:0 STORE:11\nweiter:\nLOAD:11 INCNT LT JZ:@fertig\n"

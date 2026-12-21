@@ -241,6 +241,8 @@ Nachtrag 05.10. 15:5x -- zwei P3 nach dem ersten Fix
 """
 from __future__ import annotations
 
+from .ausnahmen import FANGBAR, HANDLER_MAX
+from .felder import FELDBEFEHLE
 from .isa import KaizenDecodeError
 from .targets import _parsed
 
@@ -250,19 +252,22 @@ from .targets import _parsed
 
 #: Bash: kein eigenes Float32 ohne Bitmuster-Zugriff.
 _BASH_ABGELEHNT = frozenset({"F32DEMOTE", "F32PROMOTE"})
+#: Owner-Freigabe 20.12.2026 19:36 MEZ -- in bash und bat nicht: Fehler beenden dort das Skript (`exit`), ein Handler-Keller
+#: fehlt, und die Feldbefehle brauchen IEEE-Bitmuster je Zelle. PowerShell kann beides.
+_SKRIPT_ABGELEHNT = frozenset({"TRY", "ENDTRY", "THROW", "VFADD", "VFMUL", "VFSCALE", "VFSUM", "VFDOT", "VFMATMUL"})
 
 #: Bat: kein Gleitkomma, keine 64-Bit-spezifischen Ganzzahl-Operationen,
 #: kein 64-Bit-Begriff (`WRAP64`), kein `ZEXT32` (Ergebnis passt nicht in 32 Bit).
 _BAT_GLEITKOMMA = frozenset({"ITOF", "FTOI", "FADD", "FSUB", "FMUL", "FDIV", "FNEG",
                             "FLT", "FEQ", "FSQRT", "FFLOOR", "FABS",
-                            "F32DEMOTE", "F32PROMOTE"})
+                            "F32DEMOTE", "F32PROMOTE", "FRINT"})
 _BAT_NUR_64BIT = frozenset({"SHRU", "ROL", "ROR", "DIVU", "MODU", "LTU", "GTU",
-                           "CLZ", "POPCNT"})
+                           "CLZ", "POPCNT", "MULHU", "BSWAP"})
 _BAT_ABGELEHNT = _BAT_GLEITKOMMA | _BAT_NUR_64BIT | frozenset({"WRAP64", "ZEXT32"})
 
 
 def _ablehnen(target: str, name: str, abgelehnt: frozenset) -> None:
-    if name in abgelehnt:
+    if name in abgelehnt or (target != "powershell" and name in _SKRIPT_ABGELEHNT):
         raise KaizenDecodeError(f"{target} target does not support instruction {name!r} "
                                 f"(siehe Modul-Doku shell_targets.py: abgelehnte Instruktionen)")
 
@@ -514,8 +519,10 @@ def _bash_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     extended = _bash_extended(name, index)
     if extended is not None:
         return extended
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [f"kz_push {operands[0]}", nxt]
+    if name == "APPW":
+        return [f"kz_pop; kz_push $(( (KZ_R << 16) | {operands[0]} ))", nxt]
     if name == "LOAD":
         return [f"kz_memget {operands[0]}", "kz_push \"$KZ_R\"", nxt]
     if name == "STORE":
@@ -550,6 +557,11 @@ def _bash_extended(name: str, index: int) -> list[str] | None:
         "NIP": [two, "kz_push \"$b\""],
         "TUCK": [two, "kz_push \"$b\"; kz_push \"$a\"; kz_push \"$b\""],
         "ABS": [one, "kz_push $(( a < 0 ? -a : a ))"],
+        # Teilprodukte zu 32 Bit: das Umlaufprodukt ist bitgleich zum vorzeichenlosen, `>>` braucht die Maske
+        "MULHU": [two, "local M=$(( 0xFFFFFFFF )); local h1=$(( (a >> 32) & M )) l1=$(( a & M )) h2=$(( (b >> 32) & M )) l2=$(( b & M ))",
+                  "local m1=$(( h1 * l2 + (((l1 * l2) >> 32) & M) )); local m2=$(( l1 * h2 + (m1 & M) ))",
+                  "kz_push $(( h1 * h2 + ((m1 >> 32) & M) + ((m2 >> 32) & M) ))"],
+        "BSWAP": [one, "local i n=0; for ((i = 0; i < 8; i++)); do n=$(( (n << 8) | ((a >> (8 * i)) & 0xFF) )); done", 'kz_push "$n"'],
         "MIN": [two, "kz_push $(( a < b ? a : b ))"],
         "MAX": [two, "kz_push $(( a > b ? a : b ))"],
         "SAR": [two, 'if (( b < 0 || b >= 64 )); then kz_push $(( a < 0 ? -1 : 0 )); else kz_push $((a >> b)); fi'],
@@ -613,11 +625,11 @@ def _bash_extended(name: str, index: int) -> list[str] | None:
                    '  if (( x != y )); then c=$(( x < y ? -1 : 1 )); break; fi',
                    'done', "kz_push \"$c\""],
         "LOADB": [one, 'local addr=$a',
-                  'if (( addr/8 < 0 || addr/8 >= 65536 )); then kz_err "address outside memory"; fi',
+                  'if (( addr < 0 || addr/8 >= 65536 )); then kz_err "address outside memory"; fi',
                   "kz_memget $((addr / 8))",
                   "kz_push $(( (KZ_R >> ((addr % 8) * 8)) & 0xFF ))"],
         "STOREB": [two, 'local addr=$b c=$a',
-                   'if (( addr/8 < 0 || addr/8 >= 65536 )); then kz_err "address outside memory"; fi',
+                   'if (( addr < 0 || addr/8 >= 65536 )); then kz_err "address outside memory"; fi',
                    "kz_memget $((addr / 8))",
                    "local n=$(( (addr % 8) * 8 ))",
                    "KZ_MEM[$((addr / 8))]=$(( (KZ_R & ~(0xFF << n)) | ((c & 0xFF) << n) ))"],
@@ -637,6 +649,8 @@ def _bash_extended(name: str, index: int) -> list[str] | None:
                   'if (( rc != 0 )); then kz_err "FSQRT of a negative number"; fi', 'kz_push "$v"'],
         "FFLOOR": [one, ('local v; v=$(awk -v a="$a" '
                    '\'BEGIN{f=int(a); if (a<0 && f!=a) f-=1; printf "%.17g", f}\'); kz_push "$v"')],
+        "FRINT": [one, ('local v; v=$(awk -v a="$a" \'BEGIN{f=int(a); if (a<0 && f!=a) f-=1; d=a-f; '
+                  'if (d>0.5 || (d==0.5 && f%2!=0)) f+=1; printf "%.17g", f}\'); kz_push "$v"')],
         "FABS": [one, 'local v; v=$(awk -v a="$a" \'BEGIN{printf "%.17g", (a<0)?-a:a}\'); kz_push "$v"'],
     }
     if name == "CALLI":
@@ -773,11 +787,11 @@ function KzAlloc([BigInteger]$size) {
     for ($i = 0; $i -lt $KzHeapAddr.Count; $i++) {
         if (-not $KzHeapUsed[$i] -and $KzHeapSize[$i] -ge $size) { $KzHeapUsed[$i] = $true; return $KzHeapAddr[$i] }
     }
-    if ($KzHeapNext -eq 0) { $KzHeapNext = [BigInteger]16384 }
+    if ($KzHeapNext -eq 0) { $script:KzHeapNext = [BigInteger]16384 }
     if ($KzHeapNext + $size -gt 32768 -or $KzHeapAddr.Count -ge 256) { return [BigInteger]0 }
     $addr = $KzHeapNext
     $KzHeapAddr.Add($addr); $KzHeapSize.Add($size); $KzHeapUsed.Add($true)
-    $KzHeapNext += $size
+    $script:KzHeapNext = $KzHeapNext + $size
     return $addr
 }
 function KzFree([BigInteger]$addr) {
@@ -791,7 +805,7 @@ function KzSext([BigInteger]$v, [int]$bits) {
     if ((($v -shr ($bits - 1)) -band 1) -eq 1) { return $v - ([BigInteger]1 -shl $bits) }
     return $v
 }
-function KzF2B([double]$d) { return [BigInteger][System.BitConverter]::DoubleToInt64Bits($d) }
+@AUSNAHMEN@@FELDER@function KzF2B([double]$d) { return [BigInteger][System.BitConverter]::DoubleToInt64Bits($d) }
 function KzB2F([BigInteger]$bits) { return [System.BitConverter]::Int64BitsToDouble([int64](KzS64 $bits)) }
 """
 
@@ -801,6 +815,7 @@ def _ps_two() -> str:
 
 
 def _ps_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
+    _ablehnen("powershell", name, frozenset())
     two = _ps_two()
     nxt = f"$KzPc = {index + 1}"
     simple: dict[str, list[str]] = {
@@ -855,14 +870,25 @@ def _ps_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     extended = _ps_extended(name, index)
     if extended is not None:
         return extended
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [f"KzPush ([BigInteger]{operands[0]})", nxt]
+    if name == "APPW":
+        return [f"$a = KzPop; KzPush (KzS64 ($a * 65536 + {operands[0]}))", nxt]
     if name == "LOAD":
         return [f"KzPush (KzMemGet ([BigInteger]{operands[0]}))", nxt]
     if name == "STORE":
         return [f"$KzMem[{operands[0]}] = KzPop", nxt]
     if name == "JMP":
         return [f"$KzPc = {operands[0]}"]
+    if name == "TRY":
+        return [f'if ($KzFang.Count -ge {HANDLER_MAX}) {{ KzErr "too many nested TRY" }}',
+                f"$KzFang.Add([int[]]@({operands[0]}, $KzSt.Count, $KzCp))", nxt]
+    if name == "ENDTRY":
+        return ['if ($KzFang.Count -eq 0) { KzErr "ENDTRY without TRY" }', "$KzFang.RemoveAt($KzFang.Count - 1)", nxt]
+    if name == "THROW":
+        return ["$a = KzPop", "$h = KzZumHandler $a $KzSt.Count; $KzCp = $h[2]; $KzPc = $h[0]"]
+    if name in FELDBEFEHLE:
+        return [f"$KzSteps += KzFeld '{name}' {FELDBEFEHLE[name]}", nxt]
     if name == "JZ":
         return [f"$KzPc = if ((KzPop) -eq 0) {{ {operands[0]} }} else {{ {index + 1} }}"]
     if name == "JNZ":
@@ -897,6 +923,12 @@ def _ps_extended(name: str, index: int) -> list[str] | None:
                  "$kzstelle = [int]$addr", "KzPush $KzArgs[$kzstelle]"],
         "NIP": [two, "KzPush $b"],
         "TUCK": [two, "KzPush $b; KzPush $a; KzPush $b"],
+        "MULHU": [two, "KzPush (KzS64 (((KzU64 $a) * (KzU64 $b)) -shr 64))"],
+        "BSWAP": [one, "$u = KzU64 $a; $r = [BigInteger]0",
+                  "for ($i = 0; $i -lt 8; $i++) { $r = ($r -shl 8) + (($u -shr (8 * $i)) -band 0xFF) }", "KzPush (KzS64 $r)"],
+        "FRINT": [fone, 'if ([double]::IsNaN($fa) -or [double]::IsInfinity($fa)) { KzErr "FRINT on NaN or infinity" }',
+                  "$fb = [Math]::Round($fa, [MidpointRounding]::ToEven)",
+                  "KzPush $(if ($fb -eq 0) { KzS64 ((KzF2B $fa) -band ([BigInteger]1 -shl 63)) } else { KzF2B $fb })"],
         "ABS": [one, "KzPush (KzS64 ([BigInteger]::Abs((KzS64 $a))))"],
         "MIN": [two, "KzPush $(if ((KzS64 $a) -lt (KzS64 $b)) { KzS64 $a } else { KzS64 $b })"],
         "MAX": [two, "KzPush $(if ((KzS64 $a) -gt (KzS64 $b)) { KzS64 $a } else { KzS64 $b })"],
@@ -965,11 +997,11 @@ def _ps_extended(name: str, index: int) -> list[str] | None:
                    "    if ($x -ne $y) { $c = if ($x -lt $y) { -1 } else { 1 }; break }",
                    "}", "KzPush ([BigInteger]$c)"],
         "LOADB": [one, '$addrdiv = [BigInteger]::Divide($a, 8); $addrmod = $a - $addrdiv * 8',
-                  'if ($addrdiv -lt 0 -or $addrdiv -ge 65536) { KzErr "address outside memory" }',
+                  'if ($a -lt 0 -or $addrdiv -ge 65536) { KzErr "address outside memory" }',
                   "$cell = KzMemGet $addrdiv",
                   "KzPush (((KzU64 $cell) -shr [int]($addrmod * 8)) -band 0xFF)"],
         "STOREB": [two, '$addrdiv = [BigInteger]::Divide($b, 8); $addrmod = $b - $addrdiv * 8',
-                   'if ($addrdiv -lt 0 -or $addrdiv -ge 65536) { KzErr "address outside memory" }',
+                   'if ($b -lt 0 -or $addrdiv -ge 65536) { KzErr "address outside memory" }',
                    "$cell = KzU64 (KzMemGet $addrdiv)",
                    "$n = [int]($addrmod * 8)",
                    ("$KzMem[[int]$addrdiv] = KzS64 (($cell -band (-bnot ([BigInteger]0xFF -shl $n))) "
@@ -989,7 +1021,8 @@ def _ps_extended(name: str, index: int) -> list[str] | None:
                   "KzPush (KzF2B ([Math]::Sqrt($fa)))"],
         "FFLOOR": [fone, "KzPush (KzF2B ([Math]::Floor($fa)))"],
         "FABS": [fone, "KzPush (KzF2B ([Math]::Abs($fa)))"],
-        "F32DEMOTE": [fone, "KzPush (KzF2B ([double]([float]$fa)))"],
+        "F32DEMOTE": [fone, ('if (-not [double]::IsInfinity($fa) -and [double]::IsInfinity([double][float]$fa)) '
+                             '{ KzErr "F32DEMOTE: value too large for float" }'), "KzPush (KzF2B ([double]([float]$fa)))"],
         "F32PROMOTE": [fone, "KzPush (KzF2B ($fa))"],
     }
     if name == "CALLI":
@@ -1000,6 +1033,78 @@ def _ps_extended(name: str, index: int) -> list[str] | None:
                  f"else {{ $KzCalls.Add({index + 1}) }}; $KzCp++; $KzPc = $addr")]
     body = table.get(name)
     return None if body is None else body + [nxt]
+
+
+#: Ausnahmen in PowerShell (nur Programme mit TRY, ENDTRY oder THROW); Regeln: `ausnahmen.py`
+_PS_AUSNAHMEN = r"""$KzFang = New-Object 'System.Collections.Generic.List[int[]]'
+$KzFangbar = @(@FANGBAR@)
+function KzZumHandler([BigInteger]$code, [int]$tiefe) {
+    if ($KzFang.Count -eq 0) { KzErr "uncaught THROW $code" }
+    $h = $KzFang[$KzFang.Count - 1]; $KzFang.RemoveAt($KzFang.Count - 1)
+    if ($tiefe -lt $h[1]) { KzErr "stack is below the TRY level" }
+    $KzSt.RemoveRange($h[1], $KzSt.Count - $h[1])
+    $KzSt.Add($code)
+    return $h
+}
+function KzCode([string]$text) {
+    foreach ($f in $KzFangbar) { if ($text.Contains($f[0])) { return $f[1] } }
+    return 0
+}
+"""
+#: Feldbefehle in PowerShell (nur Programme, die sie benutzen); Reihenfolge der Prüfungen wie `felder.feld_rechnen`
+_PS_FELDER = r"""function KzBereich([BigInteger]$a, [BigInteger]$n) {
+    if ($n -gt 0 -and ($a -lt 0 -or $a -ge 65536 -or $n -gt 65536 - $a)) { KzErr "address outside memory" }
+}
+function KzZelle([int]$a) { if ($KzMem.ContainsKey($a)) { return KzB2F $KzMem[$a] }; return 0.0 }
+function KzFeld([string]$name, [int]$anzahl) {
+    $w = New-Object 'BigInteger[]' $anzahl
+    for ($i = $anzahl - 1; $i -ge 0; $i--) { $w[$i] = KzPop }
+    $n = $w[$anzahl - 1]
+    if ($name -eq 'VFMATMUL') {
+        $z, $a, $b, $m, $k, $n = $w
+        if ($m -lt 0 -or $k -lt 0 -or $n -lt 0) { KzErr "VFMATMUL with a negative length" }
+        if ($m -eq 0 -or $n -eq 0) { return 0 }
+        if ($m -gt 65536 -or $k -gt 65536 -or $n -gt 65536) { KzErr "address outside memory" }
+        KzBereich $z ($m * $n); KzBereich $a ($m * $k); KzBereich $b ($k * $n)
+        for ($i = 0; $i -lt $m; $i++) {
+            for ($j = 0; $j -lt $n; $j++) {
+                [double]$s = 0.0
+                for ($q = 0; $q -lt $k; $q++) { [double]$p = (KzZelle ($a + $i * $k + $q)) * (KzZelle ($b + $q * $n + $j)); $s = $s + $p }
+                $KzMem[[int]($z + $i * $n + $j)] = KzF2B $s
+            }
+        }
+        return [int]([BigInteger]::Divide($m * $k * $n, 16))
+    }
+    if ($n -lt 0) { KzErr "$name with a negative length" }
+    if ($name -eq 'VFSUM' -or $name -eq 'VFDOT') {
+        KzBereich $w[0] $n
+        if ($name -eq 'VFDOT') { KzBereich $w[1] $n }
+        [double]$s = 0.0
+        for ($i = 0; $i -lt $n; $i++) {
+            [double]$p = KzZelle ($w[0] + $i)
+            if ($name -eq 'VFDOT') { $p = $p * (KzZelle ($w[1] + $i)) }
+            $s = $s + $p
+        }
+        KzPush (KzF2B $s)
+    } else {
+        KzBereich $w[0] $n; KzBereich $w[1] $n
+        if ($name -ne 'VFSCALE') { KzBereich $w[2] $n } else { $y = KzB2F $w[2] }
+        for ($i = 0; $i -lt $n; $i++) {
+            $x = KzZelle ($w[1] + $i)
+            if ($name -ne 'VFSCALE') { $y = KzZelle ($w[2] + $i) }
+            [double]$p = $(if ($name -eq 'VFADD') { $x + $y } else { $x * $y })
+            $KzMem[[int]($w[0] + $i)] = KzF2B $p
+        }
+    }
+    return [int]([BigInteger]::Divide($n, 16))
+}
+"""
+
+
+def _ps_vorspann(namen: set[str], mit_try: bool) -> str:
+    fangbar = ", ".join(f"@('{teil}', {code})" for teil, code in FANGBAR)
+    return (_PS_PROLOGUE.replace("@AUSNAHMEN@", _PS_AUSNAHMEN.replace("@FANGBAR@", fangbar) if mit_try else "")
+            .replace("@FELDER@", _PS_FELDER if namen & set(FELDBEFEHLE) else ""))
 
 
 def compile_bitcode_to_powershell(bitcode: bytes, *, function_name: str = "KaizenProgram", ausgabe: str = "auto") -> str:
@@ -1013,7 +1118,9 @@ def compile_bitcode_to_powershell(bitcode: bytes, *, function_name: str = "Kaize
     bedingung = {"auto": "$KzOut.Count -gt 1 -and $KzPrintable", "zahlen": "$false",
                  "text": "$KzPrintable"}[_ausgabeart(ausgabe)]
     parsed = _parsed(bitcode, "powershell")
-    lines = [_PS_PROLOGUE,
+    namen = {name for name, _ in parsed}
+    mit_try = bool(namen & {"TRY", "ENDTRY", "THROW"})
+    lines = [_ps_vorspann(namen, mit_try),
              "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
              "$KzArgs = New-Object 'System.Collections.Generic.List[System.Numerics.BigInteger]'",
              "foreach ($rawArg in $args) { $KzArgs.Add([BigInteger]::Parse($rawArg)) }",
@@ -1023,13 +1130,26 @@ def compile_bitcode_to_powershell(bitcode: bytes, *, function_name: str = "Kaize
              "    while ($KzRunning) {",
              "        $KzSteps++",
              '        if ($KzSteps -gt $KzMaxSteps) { KzErr "exceeded max_steps" }',
+             *(["        $KzTiefe = $KzSt.Count; $KzAb = [Math]::Max(0, $KzTiefe - 6); $KzOben = $KzSt.GetRange($KzAb, $KzTiefe - $KzAb)",
+                "        try {"] if mit_try else []),
              "        switch ($KzPc) {"]
     for index, (name, operands) in enumerate(parsed):
         lines.append(f"            {index} {{")
         lines.extend("                " + part for part in _ps_body(name, operands, index))
+        if name == "RET" and mit_try:
+            lines.append("                while ($KzFang.Count -gt 0 -and $KzFang[$KzFang.Count - 1][2] -gt $KzCp) "
+                         "{ $KzFang.RemoveAt($KzFang.Count - 1) }")
         lines.append("            }")
     lines += ['            default { KzErr "program ran past its last instruction without HALT" }',
               "        }",
+              *(["        } catch {",
+                 "            $KzFehler = [string]$_",
+                 "            $KzNr = KzCode $KzFehler",
+                 ("            if ($KzNr -eq 0 -or $KzFang.Count -eq 0 -or $KzTiefe -lt $KzFang[$KzFang.Count - 1][1]) "
+                  "{ [Console]::Error.WriteLine($KzFehler); exit 1 }"),
+                 "            $KzSt.RemoveRange($KzAb, $KzSt.Count - $KzAb); $KzSt.AddRange($KzOben)",
+                 "            $h = KzZumHandler $KzNr $KzTiefe; $KzCp = $h[2]; $KzPc = $h[0]",
+                 "        }"] if mit_try else []),
               "    }",
               "}",
               "",
@@ -1332,8 +1452,10 @@ def _bat_body(name: str, operands: tuple[int, ...], index: int) -> list[str]:
     extended = _bat_extended(name, index)
     if extended is not None:
         return extended
-    if name == "PUSHI":
+    if name in ("PUSHI", "PUSHW"):
         return [*_bat_push(str(operands[0])), nxt]
+    if name == "APPW":      # 32 Bit wie jede Zahl dieses Ziels
+        return [*one, *_bat_push(f"(KZA << 16) | {operands[0]}"), nxt]
     if name == "LOAD":
         return [*_bat_push(f"MEM_{operands[0]}"), nxt]
     if name == "STORE":

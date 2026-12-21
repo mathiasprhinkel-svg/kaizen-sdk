@@ -292,7 +292,8 @@ class _Uebersetzer:
     # `float`, Gleitkomma-Literal, `/`, `float(…)`, `math.sqrt` …). VERSUCH: das Ergebnis braucht den v6-Weg
     # (`codec_v6.run_v6`); `pack_bitcode`/`run_bitcode` und damit `werkzeuge.bauen` kennen ihn nicht (nur v5).
     #: Fremdfunktionen über HOSTCALL (Owner 13.12.2026 12:08 MEZ, „3 hostcall freigeben“; Katalog kaizen.fremd/1)
-    FREMD_MATHE = ("sin", "cos", "tan", "log", "exp", "atan2", "pow")
+    FREMD_MATHE = ("sin", "cos", "tan", "log", "exp", "atan2", "pow",
+                   "asin", "acos", "sinh", "cosh", "tanh", "log2", "log10", "fmod")
 
     def _gk_menge(self) -> set[str]:
         return self._gk_namen.get(self.fn.name if self.fn is not None else "", set()) | self._gk_namen[""]

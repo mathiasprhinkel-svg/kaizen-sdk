@@ -298,11 +298,105 @@ VORLAGEN: dict[str, str] = {
     "unbekannte Methode {}": "unknown method {}",
     "Zeile zu lang": "line too long",
     "kein JSON": "not JSON",
+    # fuehrung: geführte Erzeugung und Reparaturhinweise
+    "HALT an das Ende des Hauptteils setzen":
+        "put HALT at the end of the main part",
+    "PUSHI:n mit einer Kennung aus {} bis {} direkt davor":
+        "PUSHI:n with an id from {} to {} directly before it",
+    "PUSHI:{} und NEG":
+        "PUSHI:{} and NEG",
+    "PUSHW (bis 65535), darüber PUSHW und APPW":
+        "PUSHW (up to 65535), above that PUSHW and APPW",
+    "PUSHW und APPW":
+        "PUSHW and APPW",
+    "Ziel {} liegt hinter dem Programm ({} Instruktionen)":
+        "target {} lies behind the program ({} instructions)",
+    "braucht die Kennung als PUSHI unmittelbar davor":
+        "needs the id as a PUSHI directly before it",
+    "das Programm hat kein HALT":
+        "the program has no HALT",
+    "davor auf den Stapel legen (PUSHI, LOAD, IN, DUP): {}; oder einen früheren Verbrauch streichen":
+        "push onto the stack before it (PUSHI, LOAD, IN, DUP): {}; or remove an earlier consumer",
+    "den Befehlssatz mit isa_beschreiben lesen":
+        "read the instruction set with isa_beschreiben",
+    "der zweiten Marke einen anderen Namen geben":
+        "give the second label another name",
+    "die Adresse vom Stapel nehmen: LOADI oder STOREI":
+        "take the address from the stack: LOADI or STOREI",
+    "die Kennung steht nicht als PUSHI unmittelbar vor HOSTCALL oder ist unbekannt":
+        "the id is not a PUSHI directly before HOSTCALL or is unknown",
+    "die Marke {} ist nirgends gesetzt":
+        "the label {} is not set anywhere",
+    "die Marke {} steht schon in Zeile {}":
+        "the label {} is already set in line {}",
+    "ein Weg läuft über das Ende des Programms hinaus":
+        "a path runs past the end of the program",
+    "eine Marke setzen und mit @marke springen":
+        "set a label and jump with @label",
+    "eine Zahl bis {}":
+        "a number up to {}",
+    "eine Zahl von 0 bis {}":
+        "a number from 0 to {}",
+    "eine Zeile '{}:' an das Sprungziel setzen":
+        "put a line '{}:' at the jump target",
+    "gemeint sein kann {}":
+        "possibly meant: {}",
+    "hinter dem Aufruf fehlen dann Werte":
+        "values would then be missing after the call",
+    "kein Register belegt":
+        "no register allocated",
+    "kein TRY offen":
+        "no TRY open",
+    "mit HALT, JMP oder RET abschließen":
+        "finish with HALT, JMP or RET",
+    "nicht zusammen mit CALLI":
+        "not together with CALLI",
+    "nicht zusammen mit HOSTCALL":
+        "not together with HOSTCALL",
+    "nimmt {} vom Stapel":
+        "takes {} from the stack",
+    "nur in einem Unterprogramm":
+        "only inside a subroutine",
+    "zu viele Aufrufwege für die Führung (mehr als {})":
+        "too many call paths for the guidance (more than {})",
+    "{} gehört nicht zum Befehlssatz":
+        "{} is not part of the instruction set",
+    "{} hat {} Operanden, hier stehen {}":
+        "{} has {} operands, here there are {}",
+    "{} ist als Operand von {} nicht erlaubt":
+        "{} is not allowed as an operand of {}",
+    "{} ist zu groß für {} (höchstens {})":
+        "{} is too large for {} (at most {})",
+    "{} nimmt {} Werte, auf einem Weg liegen dort nur {}":
+        "{} takes {} values, on one path there are only {}",
+    "; hinter CALLI ist die Tiefe unbekannt und nicht geprüft":
+        "; after CALLI the depth is unknown and not checked",
+    "auf keinem Pfad kann der Stapel leerlaufen (strukturell, für jede Eingabe){}":
+        "the stack cannot underflow on any path (structural, for every input){}",
+    "'form' ist 'kompakt', 'json', 'zielmatrix' oder 'grammatik'":
+        "'form' is 'kompakt', 'json', 'zielmatrix' or 'grammatik'",
+    "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, "
+    "Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel, "
+    "'grammatik' als GBNF für grammatikgeführte Ausgabe. Vor dem ersten kiz_kompilieren einmal lesen.":
+        "Describes the KAIZEN instruction set: 'kompakt' as concise text for a model's context (instructions, "
+        "encoding, limits, executed examples), 'json' as a table, 'zielmatrix' as coverage instruction × target, "
+        "'grammatik' as GBNF for grammar-guided output. Read once before the first kiz_kompilieren.",
+    "Geführte Erzeugung: nennt zu einem Programmanfang die Befehle, die als Nächstes stehen dürfen (aus "
+    "Stapeltiefe, Sprungzielen, Aufrufen und Handlern), die gesetzten und offenen Sprungmarken und ob das "
+    "Programm vollständig ist. 'gesperrt' nennt zu jedem Grund die Befehle, die jetzt nicht gehen.":
+        "Guided generation: for the beginning of a program, names the instructions that may come next (from stack "
+        "depth, jump targets, calls and handlers), the set and open jump labels and whether the program is complete. "
+        "'gesperrt' names, for each reason, the instructions that are not possible now.",
+    "die bisherigen Zeilen, auch leer; 'name:' setzt eine Sprungmarke":
+        "the lines so far, may be empty; 'name:' sets a jump label",
+    "dasselbe als Text":
+        "the same as text",
 }
 
 #: Felder einer Antwort, die nie übersetzt werden: Programme, Zahlen, erzeugter Quelltext
 _UNVERAENDERT = frozenset({"bitcode_hex", "sha256", "quelltext", "quelltext_sha256", "pruefsumme", "art", "instruktionen",
-                           "plaintext", "target_source", "name", "ziel", "check", "pattern", "const", "enum", "vertrag"})
+                           "plaintext", "target_source", "name", "ziel", "check", "pattern", "const", "enum", "vertrag", "inhalt",
+                           "befehle", "sprungmarken", "marken", "bewiesen"})
 _AUSNAHME = re.compile(r"^((?:[A-Za-z_][\w.]*)(?:Error|Exception|Fehler|Abgebrochen)(?:V6)?): (.*)$", re.DOTALL)
 
 

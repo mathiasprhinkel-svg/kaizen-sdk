@@ -19,8 +19,8 @@ from .bitcode import BITCODE_ISA_VERSION, _EXPLAIN, _EXPLAIN_EN
 from .codec_v6 import HEAP_BASE, HEAP_TOP
 from .container import HEADER_BYTES, MAGIC, PART_ISA, SUFFIX
 from .interpreter_v5 import DEFAULT_MAX_CALL_DEPTH, DEFAULT_MEMORY_CELLS
-from .isa_v5 import JUMP_INSTRUCTIONS_V5, MAX_PROGRAM_LENGTH_V5, OPCODES_V5, OPERAND_FIELDS_V5, kraft_sum
-from .isa_v6 import EXT_OPCODES, EXT_OPERAND_BITS, EXT_PREFIX, EXT_STACK_EFFECT
+from .isa_v5 import MAX_PROGRAM_LENGTH_V5, OPCODES_V5, OPERAND_FIELDS_V5, SPRUNGBEFEHLE, kraft_sum
+from .isa_v6 import EXT_OPCODES, EXT_OPERAND_BITS, EXT_OPERAND_FIELDS, EXT_PREFIX, EXT_STACK_EFFECT
 from .semantik import WORT_BITS
 from .verifier import BASE_STACK_EFFECT
 
@@ -28,7 +28,8 @@ from .verifier import BASE_STACK_EFFECT
 EXT_GRUPPEN = {0x0: "Stapel und Aufrufe (erweitert)", 0x1: "Ganzzahl (erweitert, 64 Bit)", 0x2: "Gleitkomma (double)",
                0x3: "Heap und Speicherblöcke", 0x4: "Byte-Zugriff", 0x5: "Feste Breiten (32/64 Bit)",
                0x6: "Gleitkomma einfacher Genauigkeit (f32)", 0x7: "Datenparallel (Thread, Feld, Eingaben)",
-               0x8: "Wirt (Fremdfunktionen, Katalog kaizen.fremd/1)"}
+               0x8: "Wirt (Fremdfunktionen, Katalog kaizen.fremd/1)", 0x9: "Ausnahmen (Fehler fangen)",
+               0xA: "Felder aus double im Speicher"}
 
 #: Bedeutung der Grundbefehle mit Operand (die übrigen stehen in `bitcode._EXPLAIN`)
 _MIT_OPERAND = {
@@ -42,7 +43,8 @@ _MIT_OPERAND = {
 EXT_GRUPPEN_EN = {0x0: "stack and calls (extended)", 0x1: "integer (extended, 64 bit)", 0x2: "floating point (double)",
                   0x3: "heap and memory blocks", 0x4: "byte access", 0x5: "fixed widths (32/64 bit)",
                   0x6: "single-precision floating point (f32)", 0x7: "data parallel (thread, field, inputs)",
-                  0x8: "host (foreign functions, catalogue kaizen.fremd/1)"}
+                  0x8: "host (foreign functions, catalogue kaizen.fremd/1)", 0x9: "exceptions (catch errors)",
+                  0xA: "arrays of double in memory"}
 _MIT_OPERAND_EN = {
     "PUSHI": "push constant n", "LOAD": "push memory[n]", "STORE": "top to memory[n]",
     "JMP": "jump to instruction n", "JZ": "jump to n if top == 0", "JNZ": "jump to n if top != 0",
@@ -53,7 +55,8 @@ _MIT_OPERAND_EN = {
 BEISPIEL_TITEL_EN = ("print 6 times 7", "add two inputs", "count down from n to 1 (loop with label)",
                      "subroutine: square of the input", "memory cell as variable: sum 1..n",
                      "extended instruction (escape): maximum of two inputs",
-                     "sum of all inputs, however many (INCNT = number of inputs, INAT = input at a position)")
+                     "sum of all inputs, however many (INCNT = number of inputs, INAT = input at a position)",
+                     "catch an error: print the quotient, or 0 on division by zero")
 
 #: Beispiele: Titel, Instruktionen (mit Marken), Eingaben. Gepackt und ausgeführt wird beim Erzeugen.
 BEISPIELE: tuple[tuple[str, tuple[str, ...], tuple[int, ...]], ...] = (
@@ -71,6 +74,8 @@ BEISPIELE: tuple[tuple[str, tuple[str, ...], tuple[int, ...]], ...] = (
      ("PUSHI:0", "STORE:10", "PUSHI:0", "STORE:11", "weiter:", "LOAD:11", "INCNT", "LT", "JZ:@fertig", "LOAD:11", "INAT",
       "LOAD:10", "ADD", "STORE:10", "LOAD:11", "PUSHI:1", "ADD", "STORE:11", "JMP:@weiter", "fertig:", "LOAD:10", "OUT",
       "HALT"), (4, 8, 15, 16, 23, 42)),
+    ("Fehler fangen: Quotient, bei Division durch null 0 ausgeben",
+     ("TRY:@fehler", "IN", "IN", "DIV", "ENDTRY", "JMP:@ende", "fehler:", "POP", "PUSHI:0", "ende:", "OUT", "HALT"), (7, 0)),
 )
 
 
@@ -103,12 +108,13 @@ def tabelle(sprache: str = "de") -> dict[str, Any]:
         grund.append({"name": name, "code": code, "bits": len(code), "operanden_bits": list(OPERAND_FIELDS_V5.get(name, ())),
                       "nimmt": wirkung[0] if wirkung else None, "gibt": wirkung[1] if wirkung else None,
                       "bedeutung": _MIT_OPERAND.get(name) or _EXPLAIN.get(name, ""),
-                      "sprung": name in JUMP_INSTRUCTIONS_V5})
+                      "sprung": name in SPRUNGBEFEHLE})
     erweitert = []
     for name, nummer in sorted(EXT_OPCODES.items(), key=lambda paar: paar[1]):
         wirkung = EXT_STACK_EFFECT[name]
         erweitert.append({"name": name, "nummer": nummer, "code": EXT_PREFIX + format(nummer, f"0{EXT_OPERAND_BITS}b"),
-                          "bits": len(EXT_PREFIX) + EXT_OPERAND_BITS, "nimmt": wirkung[0], "gibt": wirkung[1],
+                          "bits": len(EXT_PREFIX) + EXT_OPERAND_BITS,
+                          "operanden_bits": list(EXT_OPERAND_FIELDS.get(name, ())), "sprung": name in SPRUNGBEFEHLE, "nimmt": wirkung[0], "gibt": wirkung[1],
                           "gruppe": EXT_GRUPPEN.get(nummer >> 4, "weitere")})
     beispiele = []
     for titel, zeilen, eingaben in BEISPIELE:
@@ -126,7 +132,7 @@ def tabelle(sprache: str = "de") -> dict[str, Any]:
         "kraft_summe": round(kraft_sum(OPCODES_V5), 4),
         "grenzen": {"instruktionen_hoechstens": MAX_PROGRAM_LENGTH_V5, "speicherzellen": DEFAULT_MEMORY_CELLS,
                     "aufruftiefe": DEFAULT_MAX_CALL_DEPTH, "heap_von": HEAP_BASE, "heap_bis": HEAP_TOP,
-                    "operand_hoechstens": {name: [2 ** bits - 1 for bits in felder] for name, felder in OPERAND_FIELDS_V5.items()}},
+                    "operand_hoechstens": {name: [2 ** bits - 1 for bits in felder] for name, felder in {**OPERAND_FIELDS_V5, **EXT_OPERAND_FIELDS}.items()}},
         "grundbefehle": grund, "erweitert": erweitert, "beispiele": beispiele,
     }
 
@@ -153,18 +159,28 @@ def kompakt(sprache: str = "de") -> str:
         "Datenparallel: TID ist die Thread-Nummer (VM: 0), INCNT die Zahl der Eingaben, INAT liest das gemeinsame Feld an "
         "einer Stelle (VM: die Eingabeliste; im CUDA-Ziel das ganze Eingabefeld aller Threads, Zeile t beginnt bei TID*INCNT). "
         "HOSTCALL ruft eine Fremdfunktion des Wirts (Katalog kaizen.fremd/1): Stapel a1..an kennung -> "
-        "ergebnis, die Kennung als PUSHI unmittelbar davor (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; Gleitkomma als "
-        "Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler). Diese sieben sind reine Funktionen. "
+        "ergebnis, die Kennung als PUSHI unmittelbar davor (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow, "
+        "8 asin, 9 acos, 10 sinh, 11 cosh, 12 tanh, 13 log2, 14 log10, 15 fmod; Gleitkomma als "
+        "Bitmuster; NaN aus Nicht-NaN oder unendlich aus Endlichem ist ein Laufzeitfehler). Diese fünfzehn sind reine Funktionen. "
         "Die Fähigkeit datei gibt es nur, wo der Aufrufer sie zulässt und der Wirt eine Dateiwurzel setzt: 16 datei.groesse "
         "(pfad_adresse pfad_laenge -> Größe), 17 datei.lesen (pfad_adresse pfad_laenge puffer_adresse höchstens -> Anzahl), "
         "18 datei.schreiben (pfad_adresse pfad_laenge puffer_adresse anzahl -> 0); Pfad und Daten sind Bytes im Speicher "
-        "(LOADB/STOREB), der Pfad ist relativ aus [A-Za-z0-9._-] und /, jeder Dateifehler ergibt -1.",
+        "(LOADB/STOREB), der Pfad ist relativ aus [A-Za-z0-9._-] und /, jeder Dateifehler ergibt -1. Ebenso nur auf Zulassung die "
+        "Fähigkeiten zeit (19 zeit.unix_ms, 20 zeit.monoton_us, ohne Argumente) und zufall (21 zufall.wort: 64 zufällige Bit).",
+        "AUSNAHMEN: TRY:ziel merkt Stapel- und Aufruftiefe; tritt danach ein fangbarer Fehler ein oder kommt THROW (nimmt den Code "
+        "vom Stapel), geht es bei ziel weiter, der Stapel auf der gemerkten Tiefe und darüber der Code: -1 Division durch null, -2 "
+        "Adresse oder Stelle außerhalb, -3 ungültiger Wert oder keine Eingabe mehr, sonst der Code des THROW. ENDTRY hebt den "
+        "innersten Handler auf (am Ende des geschützten Teils, vor dem Sprung über den Handler). Nie fangbar: leerer oder voller "
+        "Stapel, RET ohne CALL, Aufruftiefe, Schrittgrenze.",
+        "FELDER: VF-Befehle rechnen über n aufeinanderfolgende Zellen mit double-Bitmustern: VFADD und VFMUL (ziel a b n), VFSCALE "
+        "(ziel a faktor n), VFSUM (a n), VFDOT (a b n), VFMATMUL (ziel a b m k n: ziel m*n = a m*k mal b k*n, zeilenweise); ein "
+        "Schritt je 16 Rechnungen zählt zusätzlich.",
         f"SPEICHER: Zellen 0..{g['speicherzellen'] - 1}; LOAD/STORE mit fester Adresse 0..{g['operand_hoechstens']['LOAD'][0]}, "
         f"LOADI/STOREI mit Adresse vom Stapel (STOREI nimmt zuerst die Adresse, dann den Wert); Heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; Aufruftiefe höchstens {g['aufruftiefe']}; höchstens {g['instruktionen_hoechstens']} Instruktionen.",
         "SCHREIBWEISE: NAME oder NAME:operand[:operand], Operanden dezimal und nicht negativ (negative Zahl: PUSHI:n, NEG; "
-        f"größer als {g['operand_hoechstens']['PUSHI'][0]}: aus PUSHI, MUL, ADD, SHL zusammensetzen). Sprungziele sind "
-        "Instruktionsnummern ab 0; beim Kompilieren setzt eine Zeile 'name:' eine Marke und '@name' benutzt sie.",
+        f"bis {g['operand_hoechstens']['PUSHW'][0]}: PUSHW:n; jede 64-Bit-Zahl: PUSHW:w3, APPW:w2, APPW:w1, APPW:w0, höchstwertiges Wort zuerst). Sprungziele sind "
+        "Instruktionsnummern ab 0; beim Kompilieren setzt eine Zeile 'name:' eine Marke und '@name' benutzt sie, auch als PUSHW:@name für CALLI.",
         f"KODIERUNG: Datei {t['dateiendung']} = Kopf {t['container']['kopf_bytes']} Bytes (0x{t['container']['magic']:02X}, Teil "
         f"0x{t['container']['teil_isa']:02X}, Version {t['container']['version']}, {t['container']['pruefsumme']}) + Bitstrom: "
         f"{t['bitstrom']['instruktionszahl_bits']} Bit Instruktionszahl, dann je Instruktion Präfixcode + Operandenfelder, "
@@ -176,10 +192,10 @@ def kompakt(sprache: str = "de") -> str:
     for b in t["grundbefehle"]:
         operand = "".join(f":{bits}" for bits in b["operanden_bits"])
         z.append(f"  {b['name'] + operand:<12} {b['code']:<8} {b['nimmt']}>{b['gibt']}  {b['bedeutung']}")
-    z += ["", f"ERWEITERT (je {t['erweitert'][0]['bits']} Bit, ohne Operanden)  Name=Nummer(nimmt>gibt)"]
+    z += ["", f"ERWEITERT (je {t['erweitert'][0]['bits']} Bit, dazu Operandenbits)  Name[:Operandenbits]=Nummer(nimmt>gibt)"]
     gruppen: dict[str, list[str]] = {}
     for b in t["erweitert"]:
-        gruppen.setdefault(b["gruppe"], []).append(f"{b['name']}=0x{b['nummer']:02X}({b['nimmt']}>{b['gibt']})")
+        gruppen.setdefault(b["gruppe"], []).append(f"{b['name']}{''.join(f':{w}' for w in b['operanden_bits'])}=0x{b['nummer']:02X}({b['nimmt']}>{b['gibt']})")
     for gruppe, eintraege in gruppen.items():
         z.append(f"  {gruppe}: " + " ".join(eintraege))
     z += ["", "BEISPIELE (gepackt und auf der VM ausgeführt)"]
@@ -205,18 +221,28 @@ def _kompakt_en() -> str:
         "program needs HALT. Data parallel: TID is the thread number (VM: 0), INCNT the number of inputs, INAT reads the shared "
         "field at a position (VM: the input list; in the CUDA target the whole input field of all threads, row t starts at "
         "TID*INCNT). HOSTCALL calls a foreign function of the host (catalogue kaizen.fremd/1): stack "
-        "a1..an id -> result, the id as a PUSHI right before it (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow; floating "
-        "point as bit pattern; NaN from non-NaN or infinity from finite arguments is a runtime error). These seven are pure "
+        "a1..an id -> result, the id as a PUSHI right before it (1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow, 8 asin, "
+        "9 acos, 10 sinh, 11 cosh, 12 tanh, 13 log2, 14 log10, 15 fmod; floating "
+        "point as bit pattern; NaN from non-NaN or infinity from finite arguments is a runtime error). These fifteen are pure "
         "functions. The capability datei (files) exists only where the caller allows it and the host sets a file root: 16 "
         "datei.groesse (path_address path_length -> size), 17 datei.lesen (path_address path_length buffer_address at_most -> "
         "count), 18 datei.schreiben (path_address path_length buffer_address count -> 0); path and data are bytes in memory "
-        "(LOADB/STOREB), the path is relative, made of [A-Za-z0-9._-] and /, every file error yields -1.",
+        "(LOADB/STOREB), the path is relative, made of [A-Za-z0-9._-] and /, every file error yields -1. Also only where allowed: the "
+        "capabilities zeit (time: 19 zeit.unix_ms, 20 zeit.monoton_us, no arguments) and zufall (random: 21 zufall.wort, 64 random bits).",
+        "EXCEPTIONS: TRY:target remembers stack and call depth; if a catchable error follows or THROW runs (takes the code from the "
+        "stack), execution continues at target with the stack at the remembered depth and the code on top: -1 division by zero, -2 "
+        "address or position outside, -3 invalid value or no more input, otherwise the code of THROW. ENDTRY drops the innermost "
+        "handler (at the end of the protected part, before jumping over the handler). Never catchable: empty or full stack, RET "
+        "without CALL, call depth, step limit.",
+        "ARRAYS: VF instructions work on n consecutive cells holding double bit patterns: VFADD and VFMUL (dest a b n), VFSCALE "
+        "(dest a factor n), VFSUM (a n), VFDOT (a b n), VFMATMUL (dest a b m k n: dest m*n = a m*k times b k*n, row by row); one "
+        "extra step counts per 16 operations.",
         f"MEMORY: cells 0..{g['speicherzellen'] - 1}; LOAD/STORE with a fixed address 0..{g['operand_hoechstens']['LOAD'][0]}, "
         "LOADI/STOREI with the address from the stack (STOREI takes the address first, then the value); heap (ALLOC/FREE) in "
         f"{g['heap_von']}..{g['heap_bis'] - 1}; call depth at most {g['aufruftiefe']}; at most {g['instruktionen_hoechstens']} instructions.",
         "NOTATION: NAME or NAME:operand[:operand], operands decimal and not negative (negative number: PUSHI:n, NEG; "
-        f"larger than {g['operand_hoechstens']['PUSHI'][0]}: compose from PUSHI, MUL, ADD, SHL). Jump targets are "
-        "instruction numbers from 0; when compiling, a line 'name:' sets a label and '@name' uses it.",
+        f"up to {g['operand_hoechstens']['PUSHW'][0]}: PUSHW:n; any 64-bit number: PUSHW:w3, APPW:w2, APPW:w1, APPW:w0, most significant word first). Jump targets are "
+        "instruction numbers from 0; when compiling, a line 'name:' sets a label and '@name' uses it, also as PUSHW:@name for CALLI.",
         f"ENCODING: file {t['dateiendung']} = header of {t['container']['kopf_bytes']} bytes (0x{t['container']['magic']:02X}, part "
         f"0x{t['container']['teil_isa']:02X}, version {t['container']['version']}, {t['container']['pruefsumme']}) "
         f"+ bit stream: {t['bitstrom']['instruktionszahl_bits']} bits instruction count, then per instruction prefix code + "
@@ -229,10 +255,10 @@ def _kompakt_en() -> str:
     for b in t["grundbefehle"]:
         operand = "".join(f":{bits}" for bits in b["operanden_bits"])
         z.append(f"  {b['name'] + operand:<12} {b['code']:<8} {b['nimmt']}>{b['gibt']}  {b['bedeutung']}")
-    z += ["", f"EXTENDED ({t['erweitert'][0]['bits']} bits each, no operands)  name=number(takes>gives)"]
+    z += ["", f"EXTENDED ({t['erweitert'][0]['bits']} bits each, plus operand bits)  name[:operand bits]=number(takes>gives)"]
     gruppen: dict[str, list[str]] = {}
     for b in t["erweitert"]:
-        gruppen.setdefault(b["gruppe"], []).append(f"{b['name']}=0x{b['nummer']:02X}({b['nimmt']}>{b['gibt']})")
+        gruppen.setdefault(b["gruppe"], []).append(f"{b['name']}{''.join(f':{w}' for w in b['operanden_bits'])}=0x{b['nummer']:02X}({b['nimmt']}>{b['gibt']})")
     for gruppe, eintraege in gruppen.items():
         z.append(f"  {gruppe}: " + " ".join(eintraege))
     z += ["", "EXAMPLES (packed and run on the VM)"]

@@ -18,9 +18,13 @@ Bitcode auf der VM ausführen. `testfaelle` ist eine Liste aus `{eingaben, erwar
 
 Den Zielschritt ausführen: aus Bitcode entsteht Quelltext des Ziels (`ziel`: python, c, javascript, arduino, cuda …).
 
+## `kiz_naechste(anfrage: 'dict[str, Any] | None' = None) -> 'dict[str, Any]'`
+
+Geführte Erzeugung: zu einem Anfang (`instruktionen` oder `text`, auch leer) die Befehle, die als Nächstes stehen dürfen,
+
 ## `isa_beschreiben(anfrage: 'dict[str, Any] | None' = None) -> 'dict[str, Any]'`
 
-Der Befehlssatz für Modelle: `form` = `kompakt` (Text für den Kontext eines Modells), `json` (Tabelle) oder
+Der Befehlssatz für Modelle: `form` = `kompakt` (Text für den Kontext eines Modells), `json` (Tabelle),
 
 ## `compile_bitcode_to_cuda(bitcode: 'bytes', *, function_name: 'str' = 'kaizen_kernel', with_host: 'bool' = True, nvrtc: 'bool' = False, stapel: 'int' = 64, aufrufe: 'int' = 32, zellen: 'int' = 256, ausgaben: 'int' = 16, schritte: 'int' = 100000, block: 'int' = 256) -> 'str'`
 

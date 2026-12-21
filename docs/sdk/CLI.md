@@ -170,7 +170,7 @@ Alias: `kaizen ai`
 
 | Angabe | Bedeutung |
 |---|---|
-| `werkzeug` | kiz_kompilieren, kiz_pruefen, kiz_ausfuehren, kiz_ziel oder isa_beschreiben |
+| `werkzeug` | kiz_kompilieren, kiz_pruefen, kiz_ausfuehren, kiz_ziel, kiz_naechste oder isa_beschreiben |
 
 | Option | Bedeutung |
 |---|---|

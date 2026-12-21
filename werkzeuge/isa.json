@@ -58,6 +58,15 @@
       "RSTORE": [
         255,
         3
+      ],
+      "PUSHW": [
+        65535
+      ],
+      "APPW": [
+        65535
+      ],
+      "TRY": [
+        65535
       ]
     }
   },
@@ -504,6 +513,8 @@
       "nummer": 0,
       "code": "111111100000000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 0,
       "gruppe": "Stapel und Aufrufe (erweitert)"
@@ -513,6 +524,8 @@
       "nummer": 1,
       "code": "111111100000001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Stapel und Aufrufe (erweitert)"
@@ -522,6 +535,8 @@
       "nummer": 2,
       "code": "111111100000010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 0,
       "gibt": 1,
       "gruppe": "Stapel und Aufrufe (erweitert)"
@@ -531,6 +546,8 @@
       "nummer": 3,
       "code": "111111100000011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Stapel und Aufrufe (erweitert)"
@@ -540,8 +557,36 @@
       "nummer": 4,
       "code": "111111100000100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 3,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "PUSHW",
+      "nummer": 5,
+      "code": "111111100000101",
+      "bits": 15,
+      "operanden_bits": [
+        16
+      ],
+      "sprung": false,
+      "nimmt": 0,
+      "gibt": 1,
+      "gruppe": "Stapel und Aufrufe (erweitert)"
+    },
+    {
+      "name": "APPW",
+      "nummer": 6,
+      "code": "111111100000110",
+      "bits": 15,
+      "operanden_bits": [
+        16
+      ],
+      "sprung": false,
+      "nimmt": 1,
+      "gibt": 1,
       "gruppe": "Stapel und Aufrufe (erweitert)"
     },
     {
@@ -549,6 +594,8 @@
       "nummer": 16,
       "code": "111111100010000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -558,6 +605,8 @@
       "nummer": 17,
       "code": "111111100010001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -567,6 +616,8 @@
       "nummer": 18,
       "code": "111111100010010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -576,6 +627,8 @@
       "nummer": 19,
       "code": "111111100010011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -585,6 +638,8 @@
       "nummer": 20,
       "code": "111111100010100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -594,6 +649,8 @@
       "nummer": 21,
       "code": "111111100010101",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -603,6 +660,8 @@
       "nummer": 22,
       "code": "111111100010110",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -612,6 +671,8 @@
       "nummer": 23,
       "code": "111111100010111",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -621,6 +682,8 @@
       "nummer": 24,
       "code": "111111100011000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -630,6 +693,8 @@
       "nummer": 25,
       "code": "111111100011001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -639,6 +704,8 @@
       "nummer": 26,
       "code": "111111100011010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -648,6 +715,8 @@
       "nummer": 27,
       "code": "111111100011011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -657,6 +726,30 @@
       "nummer": 28,
       "code": "111111100011100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "MULHU",
+      "nummer": 29,
+      "code": "111111100011101",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Ganzzahl (erweitert, 64 Bit)"
+    },
+    {
+      "name": "BSWAP",
+      "nummer": 30,
+      "code": "111111100011110",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Ganzzahl (erweitert, 64 Bit)"
@@ -666,6 +759,8 @@
       "nummer": 32,
       "code": "111111100100000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -675,6 +770,8 @@
       "nummer": 33,
       "code": "111111100100001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -684,6 +781,8 @@
       "nummer": 34,
       "code": "111111100100010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -693,6 +792,8 @@
       "nummer": 35,
       "code": "111111100100011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -702,6 +803,8 @@
       "nummer": 36,
       "code": "111111100100100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -711,6 +814,8 @@
       "nummer": 37,
       "code": "111111100100101",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -720,6 +825,8 @@
       "nummer": 38,
       "code": "111111100100110",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -729,6 +836,8 @@
       "nummer": 39,
       "code": "111111100100111",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -738,6 +847,8 @@
       "nummer": 40,
       "code": "111111100101000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -747,6 +858,8 @@
       "nummer": 41,
       "code": "111111100101001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -756,6 +869,8 @@
       "nummer": 42,
       "code": "111111100101010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -765,6 +880,19 @@
       "nummer": 43,
       "code": "111111100101011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 1,
+      "gibt": 1,
+      "gruppe": "Gleitkomma (double)"
+    },
+    {
+      "name": "FRINT",
+      "nummer": 44,
+      "code": "111111100101100",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma (double)"
@@ -774,6 +902,8 @@
       "nummer": 48,
       "code": "111111100110000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Heap und Speicherblöcke"
@@ -783,6 +913,8 @@
       "nummer": 49,
       "code": "111111100110001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 0,
       "gruppe": "Heap und Speicherblöcke"
@@ -792,6 +924,8 @@
       "nummer": 50,
       "code": "111111100110010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 3,
       "gibt": 0,
       "gruppe": "Heap und Speicherblöcke"
@@ -801,6 +935,8 @@
       "nummer": 51,
       "code": "111111100110011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 3,
       "gibt": 0,
       "gruppe": "Heap und Speicherblöcke"
@@ -810,6 +946,8 @@
       "nummer": 52,
       "code": "111111100110100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 3,
       "gibt": 1,
       "gruppe": "Heap und Speicherblöcke"
@@ -819,6 +957,8 @@
       "nummer": 64,
       "code": "111111101000000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Byte-Zugriff"
@@ -828,6 +968,8 @@
       "nummer": 65,
       "code": "111111101000001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 0,
       "gruppe": "Byte-Zugriff"
@@ -837,6 +979,8 @@
       "nummer": 80,
       "code": "111111101010000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -846,6 +990,8 @@
       "nummer": 81,
       "code": "111111101010001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -855,6 +1001,8 @@
       "nummer": 82,
       "code": "111111101010010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -864,6 +1012,8 @@
       "nummer": 83,
       "code": "111111101010011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -873,6 +1023,8 @@
       "nummer": 84,
       "code": "111111101010100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -882,6 +1034,8 @@
       "nummer": 85,
       "code": "111111101010101",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -891,6 +1045,8 @@
       "nummer": 86,
       "code": "111111101010110",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -900,6 +1056,8 @@
       "nummer": 87,
       "code": "111111101010111",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -909,6 +1067,8 @@
       "nummer": 88,
       "code": "111111101011000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -918,6 +1078,8 @@
       "nummer": 89,
       "code": "111111101011001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -927,6 +1089,8 @@
       "nummer": 90,
       "code": "111111101011010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -936,6 +1100,8 @@
       "nummer": 91,
       "code": "111111101011011",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -945,6 +1111,8 @@
       "nummer": 92,
       "code": "111111101011100",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 2,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -954,6 +1122,8 @@
       "nummer": 93,
       "code": "111111101011101",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -963,6 +1133,8 @@
       "nummer": 94,
       "code": "111111101011110",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Feste Breiten (32/64 Bit)"
@@ -972,6 +1144,8 @@
       "nummer": 96,
       "code": "111111101100000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma einfacher Genauigkeit (f32)"
@@ -981,6 +1155,8 @@
       "nummer": 97,
       "code": "111111101100001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Gleitkomma einfacher Genauigkeit (f32)"
@@ -990,6 +1166,8 @@
       "nummer": 112,
       "code": "111111101110000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 0,
       "gibt": 1,
       "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
@@ -999,6 +1177,8 @@
       "nummer": 113,
       "code": "111111101110001",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 1,
       "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
@@ -1008,6 +1188,8 @@
       "nummer": 114,
       "code": "111111101110010",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 0,
       "gibt": 1,
       "gruppe": "Datenparallel (Thread, Feld, Eingaben)"
@@ -1017,9 +1199,112 @@
       "nummer": 128,
       "code": "111111110000000",
       "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
       "nimmt": 1,
       "gibt": 0,
       "gruppe": "Wirt (Fremdfunktionen, Katalog kaizen.fremd/1)"
+    },
+    {
+      "name": "TRY",
+      "nummer": 144,
+      "code": "111111110010000",
+      "bits": 15,
+      "operanden_bits": [
+        16
+      ],
+      "sprung": true,
+      "nimmt": 0,
+      "gibt": 0,
+      "gruppe": "Ausnahmen (Fehler fangen)"
+    },
+    {
+      "name": "ENDTRY",
+      "nummer": 145,
+      "code": "111111110010001",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 0,
+      "gibt": 0,
+      "gruppe": "Ausnahmen (Fehler fangen)"
+    },
+    {
+      "name": "THROW",
+      "nummer": 146,
+      "code": "111111110010010",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 1,
+      "gibt": 0,
+      "gruppe": "Ausnahmen (Fehler fangen)"
+    },
+    {
+      "name": "VFADD",
+      "nummer": 160,
+      "code": "111111110100000",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 4,
+      "gibt": 0,
+      "gruppe": "Felder aus double im Speicher"
+    },
+    {
+      "name": "VFMUL",
+      "nummer": 161,
+      "code": "111111110100001",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 4,
+      "gibt": 0,
+      "gruppe": "Felder aus double im Speicher"
+    },
+    {
+      "name": "VFSCALE",
+      "nummer": 162,
+      "code": "111111110100010",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 4,
+      "gibt": 0,
+      "gruppe": "Felder aus double im Speicher"
+    },
+    {
+      "name": "VFSUM",
+      "nummer": 163,
+      "code": "111111110100011",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 2,
+      "gibt": 1,
+      "gruppe": "Felder aus double im Speicher"
+    },
+    {
+      "name": "VFDOT",
+      "nummer": 164,
+      "code": "111111110100100",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 3,
+      "gibt": 1,
+      "gruppe": "Felder aus double im Speicher"
+    },
+    {
+      "name": "VFMATMUL",
+      "nummer": 165,
+      "code": "111111110100101",
+      "bits": 15,
+      "operanden_bits": [],
+      "sprung": false,
+      "nimmt": 6,
+      "gibt": 0,
+      "gruppe": "Felder aus double im Speicher"
     }
   ],
   "beispiele": [
@@ -1195,6 +1480,32 @@
         108
       ],
       "schritte": 95
+    },
+    {
+      "titel": "Fehler fangen: Quotient, bei Division durch null 0 ausgeben",
+      "instruktionen": [
+        "TRY:@fehler",
+        "IN",
+        "IN",
+        "DIV",
+        "ENDTRY",
+        "JMP:@ende",
+        "fehler:",
+        "POP",
+        "PUSHI:0",
+        "ende:",
+        "OUT",
+        "HALT"
+      ],
+      "eingaben": [
+        7,
+        0
+      ],
+      "bitcode_hex": "4b490505ce6b00000aff20000ddfbe5ff2320008c0403b78",
+      "ausgabe": [
+        0
+      ],
+      "schritte": 8
     }
   ]
 }

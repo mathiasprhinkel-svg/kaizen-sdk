@@ -2,6 +2,16 @@
 
 Änderungen des KAIZEN-SDK, neueste Version zuerst. Pakete und Dokumentation: https://threadcore.de/kaizen/.
 
+## Fassung vom 20.12.2026 (Modulversion 0.6.0)
+
+Vierzehn neue Befehle und geführte Erzeugung.
+
+- Neu: 14 Befehle (113 insgesamt): 16-Bit-Konstanten, oberes Produkt, Bytetausch, Runden, Fehler fangen, Rechnen mit Feldern und Matrizen.
+- Neu: Werkzeug `kiz_naechste` nennt die erlaubten nächsten Befehle; `isa_beschreiben` liefert eine GBNF-Grammatik; Fehler tragen `reparatur`.
+- Neu: acht weitere mathematische Wirtsfunktionen; Zeit und Zufall nur auf Zulassung.
+- Behoben: negative Byteadressen in sechs Zielen, `ALLOC` in PowerShell, falsche Meldung „Stapel leer“ hinter `CALLI`.
+- Unverändert: Container, vorhandener Bitcode und bisherige Befehle.
+
 ## Fassung vom 19.12.2026 (Modulversion 0.5.2)
 
 Zuverlässigerer Merker beim Dekodieren von Bitcode.

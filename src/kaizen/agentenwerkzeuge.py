@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Werkzeugschnittstelle für Agenten: Beschreibung mit JSON-Schema und ein stdio-Dienst (Vertrag `kaizen.ki/1`).
 
-Fünf Werkzeuge -- `kiz_kompilieren`, `kiz_pruefen`, `kiz_ausfuehren`, `kiz_ziel`, `isa_beschreiben` --, jedes mit Schema
+Sechs Werkzeuge -- `kiz_kompilieren`, `kiz_pruefen`, `kiz_ausfuehren`, `kiz_ziel`, `isa_beschreiben`, `kiz_naechste` --, jedes mit Schema
 für Ein- und Ausgabe (JSON Schema 2020-12, nur der Teil, den `_pruefe` selbst prüfen kann). Dieselbe Beschreibung gibt es
 in drei Formen, ohne Umbau und ohne fremde Bibliothek:
 
@@ -31,7 +31,8 @@ _ZAHLEN = {"type": "array", "items": {"type": "integer"}, "maxItems": ki.EINGABE
 _BITCODE = {"type": "string", "pattern": "^([0-9a-fA-F]{2})+$",
             "description": "das Programm: KIZ-Container als Hex-Zeichenkette (Ausgabe von kiz_kompilieren)"}
 _FEHLER = {"type": "object", "required": ["art", "text"],
-           "properties": {"art": {"type": "string", "enum": sorted(ki.FEHLERARTEN)}, "text": {"type": "string"}}}
+           "properties": {"art": {"type": "string", "enum": sorted(ki.FEHLERARTEN)}, "text": {"type": "string"},
+                          "reparatur": {"type": "array", "items": {"type": "object"}}}}
 
 
 def _ausgabe(felder: dict[str, Any], pflicht: list[str]) -> dict[str, Any]:
@@ -72,7 +73,8 @@ WERKZEUGE: tuple[dict[str, Any], ...] = (
                                    "z3": {"type": "boolean", "description": "Z3 benutzen, wenn installiert (Vorgabe nein)"},
                                    "entrollen": {"type": "integer", "minimum": 1, "maximum": 4096}}},
         "ausgabe": _ausgabe({**_KOPF, "gueltig": {"type": "boolean"}, "pruefbar": {"type": "boolean"},
-                             "befunde": {"type": "array", "items": {"type": "object"}}}, ["gueltig", "pruefbar", "befunde"]),
+                             "befunde": {"type": "array", "items": {"type": "object"}},
+                             "reparatur": {"type": "array", "items": {"type": "object"}}}, ["gueltig", "pruefbar", "befunde"]),
     },
     {
         "name": "kiz_ausfuehren",
@@ -115,11 +117,29 @@ WERKZEUGE: tuple[dict[str, Any], ...] = (
         "funktion": "isa_beschreiben",
         "beschreibung": ("Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells "
                          "(Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als "
-                         "Abdeckung Befehl × Ziel. Vor dem ersten kiz_kompilieren einmal lesen."),
+                         "Abdeckung Befehl × Ziel, 'grammatik' als GBNF für grammatikgeführte Ausgabe. Vor dem ersten kiz_kompilieren einmal lesen."),
         "eingabe": {"type": "object", "additionalProperties": False,
-                    "properties": {"form": {"type": "string", "enum": ["kompakt", "json", "zielmatrix"]}}},
+                    "properties": {"form": {"type": "string", "enum": ["kompakt", "json", "zielmatrix", "grammatik"]}}},
         "ausgabe": _ausgabe({"form": {"type": "string"}, "text": {"type": "string"}, "isa": {"type": "object"},
                              "zielmatrix": {"type": "object"}, "sha256": {"type": "string"}}, ["form"]),
+    },
+    {
+        "name": "kiz_naechste",
+        "funktion": "naechste",
+        "beschreibung": ("Geführte Erzeugung: nennt zu einem Programmanfang die Befehle, die als Nächstes stehen dürfen "
+                         "(aus Stapeltiefe, Sprungzielen, Aufrufen und Handlern), die gesetzten und offenen Sprungmarken und "
+                         "ob das Programm vollständig ist. 'gesperrt' nennt zu jedem Grund die Befehle, die jetzt nicht gehen."),
+        "eingabe": {"type": "object", "additionalProperties": False,
+                    "properties": {
+                        "instruktionen": {"type": "array", "items": {"type": "string"},
+                                          "description": "die bisherigen Zeilen, auch leer; 'name:' setzt eine Sprungmarke"},
+                        "text": {"type": "string", "description": "dasselbe als Text"}}},
+        "ausgabe": _ausgabe({"befehle": {"type": "object"}, "sprungmarken": {"type": "object"},
+                             "marken": {"type": "array", "items": {"type": "string"}}, "ende": {"type": "boolean"},
+                             "gesperrt": {"type": "array", "items": {"type": "object"}}, "erreichbar": {"type": "boolean"},
+                             "tiefe": {"type": ["integer", "null"]}, "instruktionen": {"type": "integer"},
+                             "register": {"type": "array", "items": {"type": "integer"}}},
+                            ["befehle", "sprungmarken", "marken", "ende", "gesperrt"]),
     },
 )
 

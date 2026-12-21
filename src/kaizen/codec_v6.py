@@ -19,12 +19,14 @@ from typing import Any
 
 from .isa import BitReader, BitWriter, FormatError, KaizenDecodeError
 from .isa_v5 import (
-    JUMP_INSTRUCTIONS_V5,
     MAX_PROGRAM_LENGTH_V5,
     OPCODES_V5,
-    OPERAND_FIELDS_V5,
+    SPRUNGBEFEHLE,
     split_operand_v5,
 )
+from .ausnahmen import HANDLER_MAX, fehlercode
+from .felder import FELDBEFEHLE, feld_rechnen
+from .registers import CODE_WIDTH, DEFAULT_REGISTER_CAPACITY, RegisterPool, RegisterPoolError
 from .semantik import (  # ADR-0303 Stufe 1
     KaizenSemantikFehler, TABELLE as SEMANTIK_TABELLE,
     anwenden as semantik_anwenden)
@@ -38,6 +40,7 @@ from .isa_v6 import (
     bits_to_float,
     demote_to_float32,
     float_to_bits,
+    operand_fields,
     sign_extend,
     to_signed32,
     to_signed64,
@@ -68,14 +71,14 @@ def validate_program_v6(instructions: list[str]) -> list[tuple[str, tuple[int, .
         known = name in OPCODES_V5 or name in EXT_OPCODES
         if not known:
             raise KaizenDecodeError(f"unknown KAIZEN v0.6 instruction: {name!r}")
-        fields = OPERAND_FIELDS_V5.get(name, ())
+        fields = operand_fields(name)
         if len(operands) != len(fields):
             raise KaizenDecodeError(f"instruction {index} ({instructions[index]!r}): expected "
                                     f"{len(fields)} operand(s), got {len(operands)}")
         for value, width in zip(operands, fields):
             if value >= 2 ** width:
                 raise KaizenDecodeError(f"operand {value} for {name!r} does not fit in {width} bits")
-        if name in JUMP_INSTRUCTIONS_V5 and not (0 <= operands[0] < len(parsed)):
+        if name in SPRUNGBEFEHLE and not (0 <= operands[0] < len(parsed)):
             raise KaizenDecodeError(f"instruction {index} ({instructions[index]!r}): target "
                                     f"{operands[0]} is out of range for a {len(parsed)}-instruction program")
     return parsed
@@ -93,7 +96,7 @@ def encode_program_v6(instructions: list[str]) -> bytes:
             bits = OPCODES_V5[name]
         for bit_char in bits:
             writer.write_bit(1 if bit_char == "1" else 0)
-        for value, width in zip(operands, OPERAND_FIELDS_V5.get(name, ())):
+        for value, width in zip(operands, operand_fields(name)):
             for bit_char in format(value, f"0{width}b"):
                 writer.write_bit(1 if bit_char == "1" else 0)
     return writer.finish()
@@ -130,7 +133,7 @@ def decode_program_v6(data: bytes) -> list[str]:
             name = _CODE_TO_NAME_V5.get(candidate)
             if name is None and len(candidate) > _MAX_CODE_LENGTH_V5:
                 raise KaizenDecodeError(f"no known KAIZEN instruction matches bit pattern {candidate!r}")
-        fields = OPERAND_FIELDS_V5.get(name, ())
+        fields = operand_fields(name)
         out.append(name if not fields else name + ":" + ":".join(str(read_bits(w)) for w in fields))
     return out
 
@@ -195,7 +198,7 @@ class _Heap:
 
 def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
            max_steps: int = 1_000_000, memory_cells: int = 65536,
-           max_call_depth: int = 4096, dateiwurzel: Any = None) -> RunResultV6:
+           max_call_depth: int = 4096, dateiwurzel: Any = None, dienste: Any = None) -> RunResultV6:
     """Die v6-VM. Für ein Programm ohne erweiterte Instruktionen verhält
     sie sich wie `run_v5` -- ein Test vergleicht beide Ausgaben."""
     parsed = validate_program_v6(instructions)
@@ -204,6 +207,10 @@ def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
     mem: dict[int, int] = {}
     out: list[int] = []
     heap = _Heap()
+    pool = RegisterPool(capacity=DEFAULT_REGISTER_CAPACITY)
+    plaetze: dict[int, str] = {}
+    #: Handler-Keller: (Ziel, Stapeltiefe, Aufruftiefe), siehe `ausnahmen.py`
+    handler: list[tuple[int, int, int]] = []
     pc = steps = ip = 0
     halted = False
 
@@ -224,6 +231,26 @@ def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
             fail("address outside memory")
         return mem.get(addr, 0)
 
+    def zum_handler(code: int, tiefe: int) -> int:
+        """Den obersten Handler verbrauchen; liefert das Ziel. `tiefe`: Stapeltiefe vor dem auslösenden Befehl, bei THROW nach dem Code."""
+        if not handler:
+            fail(f"uncaught THROW {code}")
+        ziel, stapeltiefe, aufruftiefe = handler.pop()
+        if tiefe < stapeltiefe:
+            fail("stack is below the TRY level")
+        del stack[stapeltiefe:]
+        del calls[aufruftiefe:]
+        stack.append(code)
+        return ziel
+
+    def fangen(meldung: str, oben: list[int], tiefe: int) -> int | None:
+        """Ein Fehler der Maschine: Ziel des Handlers oder None. `oben`: die obersten Werte vor dem Befehl."""
+        code = fehlercode(meldung)
+        if not code or not handler or tiefe < handler[-1][1]:
+            return None
+        stack[tiefe - len(oben):] = oben
+        return zum_handler(code, tiefe)
+
     while True:
         steps += 1
         if steps > max_steps:
@@ -232,147 +259,201 @@ def run_v6(instructions: list[str], *, inputs: list[int] | tuple[int, ...] = (),
             fail("program ran past its last instruction without HALT")
         name, operands = parsed[pc]
 
-        if name in EXT_OPCODES:
-            # Der Zustand wird **ausdrücklich** übergeben, nicht über
-            # `locals()`: das gäbe eine Kopie, in der Zuweisungen still
-            # verpuffen, und wäre genau die Art Fehler, die erst bei der
-            # zehnten Instruktion auffällt.
-            pc = _run_extended(name, stack=stack, calls=calls, mem=mem, heap=heap,
-                               pc=pc, fail=fail, memory_cells=memory_cells,
-                               max_call_depth=max_call_depth, program_length=len(parsed), inputs=inputs,
-                               dateiwurzel=dateiwurzel)
-            continue
+        if handler:
+            # nur unter einem Handler: kein Befehl nimmt mehr als acht Werte, der Rest des Stapels bleibt unberührt
+            oben, tiefe = stack[-8:], len(stack)
 
-        # --- Basisbefehle (Semantik identisch zu v5) -----------------------
-        if name == "HALT":
-            halted = True
-            break
-        if name == "PUSHI":
-            stack.append(operands[0])
-        elif name in SEMANTIK_TABELLE:
-            # ADR-0303 Stufe 1: 46 Instruktionen haben eine normative
-            # Semantik (semantik.py). Die VM setzt sie nicht selbst um,
-            # sondern führt sie aus -- sonst gaebe es wieder zwei
-            # Fassungen, die auseinanderlaufen können.
-            #
-            # Genau das war der Befund: `1 << 64` ergab hier 2**64,
-            # weil Python unbegrenzt rechnet, während das C-Backend auf
-            # int64_t arbeitet. Jetzt rechnet auch die VM mit 64 Bit
-            # und definiertem Umlauf.
-            stelligkeit = SEMANTIK_TABELLE[name][0]
-            if len(stack) < stelligkeit:
-                fail(f"{name} requires {stelligkeit} value(s) on the stack")
-            if stelligkeit == 2:
+        try:
+            if name == "TRY":
+                if len(handler) >= HANDLER_MAX:
+                    fail("too many nested TRY")
+                handler.append((operands[0], len(stack), len(calls)))
+                pc += 1
+                continue
+            if name == "ENDTRY":
+                if not handler:
+                    fail("ENDTRY without TRY")
+                handler.pop()
+                pc += 1
+                continue
+            if name == "THROW":
+                code = to_signed64(pop())
+                pc = zum_handler(code, len(stack))
+                continue
+            if name in FELDBEFEHLE:
+                anzahl = FELDBEFEHLE[name]
+                if len(stack) < anzahl:
+                    fail("stack underflow")
+                argumente = [to_signed64(wert) for wert in stack[-anzahl:]]
+                del stack[-anzahl:]
+                steps += feld_rechnen(name, argumente, stack, mem, memory_cells, fail)
+                pc += 1
+                continue
+            if name in EXT_OPCODES:
+                # Der Zustand wird **ausdrücklich** übergeben, nicht über
+                # `locals()`: das gäbe eine Kopie, in der Zuweisungen still
+                # verpuffen, und wäre genau die Art Fehler, die erst bei der
+                # zehnten Instruktion auffällt.
+                pc = _run_extended(name, operands, stack=stack, calls=calls, mem=mem, heap=heap,
+                                   pc=pc, fail=fail, memory_cells=memory_cells,
+                                   max_call_depth=max_call_depth, program_length=len(parsed), inputs=inputs,
+                                   dateiwurzel=dateiwurzel, dienste=dienste)
+                continue
+
+            # --- Basisbefehle (Semantik identisch zu v5) -----------------------
+            if name == "HALT":
+                halted = True
+                break
+            if name == "PUSHI":
+                stack.append(operands[0])
+            elif name in SEMANTIK_TABELLE:
+                # ADR-0303 Stufe 1: 46 Instruktionen haben eine normative
+                # Semantik (semantik.py). Die VM setzt sie nicht selbst um,
+                # sondern führt sie aus -- sonst gaebe es wieder zwei
+                # Fassungen, die auseinanderlaufen können.
+                #
+                # Genau das war der Befund: `1 << 64` ergab hier 2**64,
+                # weil Python unbegrenzt rechnet, während das C-Backend auf
+                # int64_t arbeitet. Jetzt rechnet auch die VM mit 64 Bit
+                # und definiertem Umlauf.
+                stelligkeit = SEMANTIK_TABELLE[name][0]
+                if len(stack) < stelligkeit:
+                    fail(f"{name} requires {stelligkeit} value(s) on the stack")
+                if stelligkeit == 2:
+                    b, a = pop(), pop()
+                    argumente = (a, b)
+                else:
+                    argumente = (pop(),)
+                try:
+                    stack.append(semantik_anwenden(name, *argumente))
+                except KaizenSemantikFehler as fehler:
+                    fail(str(fehler))
+            elif name == "ADD":
+                b, a = pop(), pop(); stack.append(a + b)
+            elif name == "SUB":
+                b, a = pop(), pop(); stack.append(a - b)
+            elif name == "MUL":
+                b, a = pop(), pop(); stack.append(a * b)
+            elif name == "DIV":
                 b, a = pop(), pop()
-                argumente = (a, b)
-            else:
-                argumente = (pop(),)
-            try:
-                stack.append(semantik_anwenden(name, *argumente))
-            except KaizenSemantikFehler as fehler:
-                fail(str(fehler))
-        elif name == "ADD":
-            b, a = pop(), pop(); stack.append(a + b)
-        elif name == "SUB":
-            b, a = pop(), pop(); stack.append(a - b)
-        elif name == "MUL":
-            b, a = pop(), pop(); stack.append(a * b)
-        elif name == "DIV":
-            b, a = pop(), pop()
-            if b == 0:
-                fail("DIV by zero")
-            stack.append(tdiv(a, b))
-        elif name == "MOD":
-            b, a = pop(), pop()
-            if b == 0:
-                fail("MOD by zero")
-            stack.append(a - b * tdiv(a, b))
-        elif name == "NEG":
-            stack.append(-pop())
-        elif name == "AND":
-            b, a = pop(), pop(); stack.append(a & b)
-        elif name == "OR":
-            b, a = pop(), pop(); stack.append(a | b)
-        elif name == "XOR":
-            b, a = pop(), pop(); stack.append(a ^ b)
-        elif name == "NOT":
-            stack.append(~pop())
-        elif name == "SHL":
-            b, a = pop(), pop(); stack.append(a << b)
-        elif name == "SHR":
-            b, a = pop(), pop(); stack.append(a >> b)
-        elif name in ("EQ", "NE", "LT", "LE", "GT", "GE"):
-            b, a = pop(), pop()
-            stack.append(1 if {"EQ": a == b, "NE": a != b, "LT": a < b,
-                               "LE": a <= b, "GT": a > b, "GE": a >= b}[name] else 0)
-        elif name == "DUP":
-            if not stack:
-                fail("stack underflow")
-            stack.append(stack[-1])
-        elif name == "POP":
-            pop()
-        elif name == "SWAP":
-            b, a = pop(), pop(); stack.extend((b, a))
-        elif name == "OVER":
-            if len(stack) < 2:
-                fail("stack underflow")
-            stack.append(stack[-2])
-        elif name == "ROT":
-            if len(stack) < 3:
-                fail("stack underflow")
-            a, b, c = stack[-3], stack[-2], stack[-1]
-            stack[-3:] = [b, c, a]
-        elif name == "NOP":
-            pass
-        elif name == "OUT":
-            out.append(pop())
-        elif name == "IN":
-            if ip >= len(inputs):
-                fail("IN: no more input values")
-            stack.append(int(inputs[ip])); ip += 1
-        elif name == "LOAD":
-            stack.append(mem.get(operands[0], 0))
-        elif name == "STORE":
-            mem[operands[0]] = pop()
-        elif name == "LOADI":
-            stack.append(cell(pop()))
-        elif name == "STOREI":
-            addr = pop()
-            if not 0 <= addr < memory_cells:
-                fail("address outside memory")
-            mem[addr] = pop()
-        elif name == "JMP":
-            pc = operands[0]; continue
-        elif name == "JZ":
-            target = operands[0]
-            if pop() == 0:
-                pc = target; continue
-        elif name == "JNZ":
-            target = operands[0]
-            if pop() != 0:
-                pc = target; continue
-        elif name == "CALL":
-            if len(calls) >= max_call_depth:
-                fail("call depth exceeded")
-            calls.append(pc + 1); pc = operands[0]; continue
-        elif name == "RET":
-            if not calls:
-                fail("RET without CALL")
-            pc = calls.pop(); continue
-        elif name in ("RALLOC", "RFREE", "RLOAD", "RSTORE"):
-            fail(f"{name} is not implemented in the v6 VM")
-        else:                                                   # pragma: no cover
-            fail(f"unhandled instruction {name!r}")
-        pc += 1
+                if b == 0:
+                    fail("DIV by zero")
+                stack.append(tdiv(a, b))
+            elif name == "MOD":
+                b, a = pop(), pop()
+                if b == 0:
+                    fail("MOD by zero")
+                stack.append(a - b * tdiv(a, b))
+            elif name == "NEG":
+                stack.append(-pop())
+            elif name == "AND":
+                b, a = pop(), pop(); stack.append(a & b)
+            elif name == "OR":
+                b, a = pop(), pop(); stack.append(a | b)
+            elif name == "XOR":
+                b, a = pop(), pop(); stack.append(a ^ b)
+            elif name == "NOT":
+                stack.append(~pop())
+            elif name == "SHL":
+                b, a = pop(), pop(); stack.append(a << b)
+            elif name == "SHR":
+                b, a = pop(), pop(); stack.append(a >> b)
+            elif name in ("EQ", "NE", "LT", "LE", "GT", "GE"):
+                b, a = pop(), pop()
+                stack.append(1 if {"EQ": a == b, "NE": a != b, "LT": a < b,
+                                   "LE": a <= b, "GT": a > b, "GE": a >= b}[name] else 0)
+            elif name == "DUP":
+                if not stack:
+                    fail("stack underflow")
+                stack.append(stack[-1])
+            elif name == "POP":
+                pop()
+            elif name == "SWAP":
+                b, a = pop(), pop(); stack.extend((b, a))
+            elif name == "OVER":
+                if len(stack) < 2:
+                    fail("stack underflow")
+                stack.append(stack[-2])
+            elif name == "ROT":
+                if len(stack) < 3:
+                    fail("stack underflow")
+                a, b, c = stack[-3], stack[-2], stack[-1]
+                stack[-3:] = [b, c, a]
+            elif name == "NOP":
+                pass
+            elif name == "OUT":
+                out.append(pop())
+            elif name == "IN":
+                if ip >= len(inputs):
+                    fail("IN: no more input values")
+                stack.append(int(inputs[ip])); ip += 1
+            elif name == "LOAD":
+                stack.append(mem.get(operands[0], 0))
+            elif name == "STORE":
+                mem[operands[0]] = pop()
+            elif name == "LOADI":
+                stack.append(cell(pop()))
+            elif name == "STOREI":
+                addr = pop()
+                if not 0 <= addr < memory_cells:
+                    fail("address outside memory")
+                mem[addr] = pop()
+            elif name == "JMP":
+                pc = operands[0]; continue
+            elif name == "JZ":
+                target = operands[0]
+                if pop() == 0:
+                    pc = target; continue
+            elif name == "JNZ":
+                target = operands[0]
+                if pop() != 0:
+                    pc = target; continue
+            elif name == "CALL":
+                if len(calls) >= max_call_depth:
+                    fail("call depth exceeded")
+                calls.append(pc + 1); pc = operands[0]; continue
+            elif name == "RET":
+                if not calls:
+                    fail("RET without CALL")
+                pc = calls.pop()
+                while handler and handler[-1][2] > len(calls):
+                    handler.pop()      # das TRY der verlassenen Funktion
+                continue
+            elif name in ("RALLOC", "RFREE", "RLOAD", "RSTORE"):
+                # dieselben Regeln wie run_v5 (Registerpool mit Breite und Sicht)
+                platz = operands[0]
+                try:
+                    if name == "RALLOC":
+                        if platz in plaetze:
+                            fail(f"RALLOC: slot {platz} is already allocated -- RFREE it first")
+                        plaetze[platz] = pool.acquire(width=CODE_WIDTH[operands[1]], task_id="kaizen").register_id
+                    elif platz not in plaetze:
+                        fail(f"{name} on unallocated slot {platz}")
+                    elif name == "RFREE":
+                        pool.release(plaetze.pop(platz))
+                    elif name == "RLOAD":
+                        stack.append(pool.read(plaetze[platz], view_width=CODE_WIDTH[operands[1]]))
+                    else:
+                        pool.write(plaetze[platz], pop(), view_width=CODE_WIDTH[operands[1]])
+                except RegisterPoolError as fehler:
+                    fail(f"register pool: {fehler}")
+            else:                                                   # pragma: no cover
+                fail(f"unhandled instruction {name!r}")
+            pc += 1
+        except KaizenRuntimeErrorV6 as fehler:
+            ziel = fangen(str(fehler), oben, tiefe) if handler else None
+            if ziel is None:
+                raise
+            pc = ziel
 
     return RunResultV6(output=out, result=stack[-1] if stack else None,
                        steps=steps, halted=halted, stack=list(stack))
 
 
-def _run_extended(name: str, *, stack: list[int], calls: list[int],
+def _run_extended(name: str, operands: tuple[int, ...] = (), *, stack: list[int], calls: list[int],
                   mem: dict[int, int], heap: "_Heap", pc: int, fail: Any,
                   memory_cells: int, max_call_depth: int, program_length: int,
-                  inputs: Any = (), dateiwurzel: Any = None) -> int:
+                  inputs: Any = (), dateiwurzel: Any = None, dienste: Any = None) -> int:
     """Eine erweiterte Instruktion ausführen; gibt den neuen `pc` zurück.
 
     Der Zustand kommt **ausdrücklich** herein, nicht über `locals()`:
@@ -421,7 +502,11 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
         return addr
 
     # -- Aufrufe und Stapel ---------------------------------------------------
-    if name == "CALLI":
+    if name == "PUSHW":
+        stack.append(operands[0])
+    elif name == "APPW":
+        stack.append(to_signed64((pop() << 16) | operands[0]))
+    elif name == "CALLI":
         target = pop()
         if len(calls) >= max_call_depth:
             fail("call depth exceeded")
@@ -429,10 +514,10 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
             fail(f"CALLI target {target} is outside the program")
         calls.append(pc + 1)
         return target
-    if name == "PICK":
+    elif name == "PICK":
         n = pop()
         if not 0 <= n < len(stack):
-            fail(f"PICK {n} is outside a stack of {len(stack)}")
+            fail(f"PICK {n} is outside the stack of {len(stack)}")
         stack.append(stack[-1 - n])
     elif name == "DEPTH":
         stack.append(len(stack))
@@ -497,8 +582,13 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
         if value < 0:
             fail("FSQRT of a negative number")
         fpush(math.sqrt(value))
-    elif name == "FFLOOR":
-        fpush(float(math.floor(fpop())))
+    elif name in ("FFLOOR", "FRINT"):
+        value = fpop()
+        if math.isnan(value) or math.isinf(value):
+            fail(f"{name} on NaN or infinity")
+        ganz = float(math.floor(value) if name == "FFLOOR" else round(value))
+        # das Vorzeichen der Null bleibt wie bei floor und rint in C (FFLOOR(-0.0) ergab hier bis 0.6.0 +0.0)
+        fpush(math.copysign(ganz, value) if ganz == 0.0 else ganz)
     elif name == "FABS":
         fpush(abs(fpop()))
 
@@ -617,6 +707,12 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
             stack.append(datei_aufruf(eintrag(kennung)["name"], argumente, dateiwurzel, bytes_lesen, bytes_schreiben,
                                       lambda adresse: check(adresse // 8), fail))
             return pc + 1
+        if eintrag(kennung)["faehigkeit"] in ("zeit", "zufall"):
+            # nur, was der Aufrufer stellt (fremd.wirtsdienste); der Fehler steht nicht in ausnahmen.FANGBAR
+            if not dienste or kennung not in dienste:
+                fail(f"HOSTCALL {kennung} ({eintrag(kennung)['name']}): the host does not provide this capability")
+            stack.append(to_signed64(int(dienste[kennung]())))
+            return pc + 1
         try:
             stack.append(aufrufen(kennung, argumente))
         except FremdFehler as fehler:
@@ -624,7 +720,10 @@ def _run_extended(name: str, *, stack: list[int], calls: list[int],
 
     # -- Gleitkomma einfacher Genauigkeit ------------------------------------
     elif name == "F32DEMOTE":
-        fpush(demote_to_float32(fpop()))
+        try:
+            fpush(demote_to_float32(fpop()))
+        except OverflowError:
+            fail("F32DEMOTE: value too large for float")
     elif name == "F32PROMOTE":
         # Verlustfrei: ein auf float gerundeter Wert ist bereits als double
         # darstellbar. Der Befehl steht für die Absicht, nicht für eine

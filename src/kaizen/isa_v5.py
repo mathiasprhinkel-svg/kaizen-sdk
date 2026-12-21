@@ -64,6 +64,8 @@ OPERAND_FIELDS_V5: dict[str, tuple[int, ...]] = {
     "RALLOC": (8, 2), "RFREE": (8,), "RLOAD": (8, 2), "RSTORE": (8, 2),
 }
 JUMP_INSTRUCTIONS_V5: frozenset[str] = frozenset({"JMP", "JZ", "JNZ", "CALL"})
+#: alle Befehle mit einem Sprungziel als erstem Operanden, auch der erweiterte `TRY` (Ziel = Fehlerbehandlung, isa_v6)
+SPRUNGBEFEHLE: frozenset[str] = JUMP_INSTRUCTIONS_V5 | {"TRY"}
 INSTRUCTIONS_V5: tuple[str, ...] = tuple(OPCODES_V5)
 _CODE_TO_NAME_V5: dict[str, str] = {code: name for name, code in OPCODES_V5.items()}
 _MAX_CODE_LENGTH_V5 = max(len(code) for code in OPCODES_V5.values())
@@ -81,7 +83,7 @@ def split_operand_v5(entry: str) -> tuple[str, tuple[int, ...]]:
 def assemble_v5(lines: list[str]) -> list[str]:
     """Assembler mit Sprungmarken: eine Zeile "name:" definiert die Marke
     `name` für den Index der NAECHSTEN echten Instruktion; Sprungoperanden
-    dürfen "@name" statt einer Zahl tragen. Rückgabe: reine v0.5-
+    und `PUSHW` dürfen "@name" statt einer Zahl tragen. Rückgabe: reine v0.5-
     Instruktionsliste (numerische Ziele), wie sie encode/run erwarten."""
     labels: dict[str, int] = {}
     body: list[str] = []
@@ -101,7 +103,7 @@ def assemble_v5(lines: list[str]) -> list[str]:
     out: list[str] = []
     for entry in body:
         name, _, rest = entry.partition(":")
-        if name in JUMP_INSTRUCTIONS_V5 and rest.startswith("@"):
+        if (name in SPRUNGBEFEHLE or name == "PUSHW") and rest.startswith("@"):   # PUSHW:@marke: Adresse für CALLI und Sprungtabellen
             target = labels.get(rest[1:])
             if target is None:
                 raise KaizenDecodeError(f"unknown label in {entry!r}")

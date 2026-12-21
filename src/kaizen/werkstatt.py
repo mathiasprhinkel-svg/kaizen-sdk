@@ -207,7 +207,9 @@ MODUS = {"vm": "ein Lauf in der VM, das Ergebnis liegt auf dem Stapel", "text": 
 GRUPPEN = (("Sprünge & Schleifen", {"JMP", "JZ", "JNZ"}), ("Unterprogramme", {"CALL", "RET"}),
            ("Speicher", {"LOAD", "STORE", "LOADI", "STOREI"}), ("Ein-/Ausgabe", {"IN", "OUT"}),
            ("Bitoperationen", {"AND", "OR", "XOR", "SHL", "SHR", "NOT"}), ("Division", {"DIV", "MOD"}),
-           ("Vergleiche", {"EQ", "NE", "LT", "LE", "GT", "GE"}), ("Register", {"RALLOC", "RFREE", "RLOAD", "RSTORE"}))
+           ("Vergleiche", {"EQ", "NE", "LT", "LE", "GT", "GE"}), ("Register", {"RALLOC", "RFREE", "RLOAD", "RSTORE"}),
+           ("Fehlerbehandlung", {"TRY", "ENDTRY", "THROW"}),
+           ("Felder", {"VFADD", "VFMUL", "VFSCALE", "VFSUM", "VFDOT", "VFMATMUL"}))
 _liste_zwischen: list[dict[str, Any]] = []
 #: 0.6.4 (Owner 2026-09-27: 'Bei den Beispielen fehlt noch ein punkt Zielformat welcher dann bei mehrfachmöglichkeit in
 #: einem popup das zielformat auswählen lässt um dessen quellcode anzuzeigen, binardaten wie exe werden als ascii text

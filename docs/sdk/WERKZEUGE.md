@@ -72,7 +72,7 @@ Eingabe:
 }
 ```
 
-Felder der Antwort bei `ok: true`: `bitcode_hex`, `sha256`, `bytes`, `instruktionen`, `pruefsumme`, `isa_version`, `erweitert`, `gueltig`, `pruefbar`, `befunde`. Pflicht: `gueltig`, `pruefbar`, `befunde`.
+Felder der Antwort bei `ok: true`: `bitcode_hex`, `sha256`, `bytes`, `instruktionen`, `pruefsumme`, `isa_version`, `erweitert`, `gueltig`, `pruefbar`, `befunde`, `reparatur`. Pflicht: `gueltig`, `pruefbar`, `befunde`.
 
 ## `kiz_ausfuehren`
 
@@ -173,7 +173,7 @@ Felder der Antwort bei `ok: true`: `quelltext`, `quelltext_sha256`, `ziel`, `spr
 
 ## `isa_beschreiben`
 
-Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel. Vor dem ersten kiz_kompilieren einmal lesen.
+Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel, 'grammatik' als GBNF für grammatikgeführte Ausgabe. Vor dem ersten kiz_kompilieren einmal lesen.
 
 Eingabe:
 
@@ -187,7 +187,8 @@ Eingabe:
       "enum": [
         "kompakt",
         "json",
-        "zielmatrix"
+        "zielmatrix",
+        "grammatik"
       ]
     }
   }
@@ -195,6 +196,34 @@ Eingabe:
 ```
 
 Felder der Antwort bei `ok: true`: `form`, `text`, `isa`, `zielmatrix`, `sha256`. Pflicht: `form`.
+
+## `kiz_naechste`
+
+Geführte Erzeugung: nennt zu einem Programmanfang die Befehle, die als Nächstes stehen dürfen (aus Stapeltiefe, Sprungzielen, Aufrufen und Handlern), die gesetzten und offenen Sprungmarken und ob das Programm vollständig ist. 'gesperrt' nennt zu jedem Grund die Befehle, die jetzt nicht gehen.
+
+Eingabe:
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "instruktionen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "die bisherigen Zeilen, auch leer; 'name:' setzt eine Sprungmarke"
+    },
+    "text": {
+      "type": "string",
+      "description": "dasselbe als Text"
+    }
+  }
+}
+```
+
+Felder der Antwort bei `ok: true`: `befehle`, `sprungmarken`, `marken`, `ende`, `gesperrt`, `erreichbar`, `tiefe`, `instruktionen`, `register`. Pflicht: `befehle`, `sprungmarken`, `marken`, `ende`, `gesperrt`.
 
 ## Fehlerarten
 

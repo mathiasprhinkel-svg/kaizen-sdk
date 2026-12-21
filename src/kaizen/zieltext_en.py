@@ -19,6 +19,22 @@ UNVERAENDERT = frozenset({"vm", "seite", "seite_js"})
 _ZAHL = re.compile(r"Start mit Block (\d+), Rücklesen\. \*/$")
 
 ZEILEN: dict[str, str] = {
+    '/* Ausnahmen (TRY, ENDTRY, THROW): Handler-Keller neben Stapel und Aufrufkeller. */':
+        '/* Exceptions (TRY, ENDTRY, THROW): handler stack next to the value stack and the call stack. */',
+    'int sp0;                    /* Stapeltiefe vor dem laufenden Befehl */':
+        'int sp0;                    /* stack depth before the current instruction */',
+    '/* Code eines fangbaren Fehlers oder 0 */':
+        '/* code of a catchable error or 0 */',
+    '/* Jedes Produkt wird einzeln gerundet: wo der Übersetzer Multiplizieren und Addieren verschmelzen darf, hält volatile':
+        '/* Every product is rounded on its own: where the compiler may fuse multiply and add, volatile keeps',
+    '* die Zwischenwerte auseinander. */':
+        '* the intermediate values apart. */',
+    '/* Fähigkeiten zeit und zufall des Katalogs kaizen.fremd/1 (Kennungen 19 bis 21) */':
+        '/* Capabilities zeit (time) and zufall (random) of the catalogue kaizen.fremd/1 (ids 19 to 21) */',
+    '"""Obere 64 Bit des vorzeichenlosen 128-Bit-Produkts."""':
+        '"""Upper 64 bits of the unsigned 128-bit product."""',
+    '"""Einen Feldbefehl ausführen; `args` in Stapelreihenfolge (unterstes zuerst). Liefert die zusätzlichen Schritte."""':
+        '"""Run an array instruction; `args` in stack order (lowest first). Returns the additional steps."""',
     "ausgabe.textContent += '\\nFehler: ' + error.message;":
         "ausgabe.textContent += '\\nError: ' + error.message;",
     '/* Erzeugt aus einem KAIZEN-ISA-Teil (.kiz). Nicht von Hand ändern --':

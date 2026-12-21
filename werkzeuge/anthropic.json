@@ -133,7 +133,7 @@
   },
   {
     "name": "isa_beschreiben",
-    "description": "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel. Vor dem ersten kiz_kompilieren einmal lesen.",
+    "description": "Beschreibt den KAIZEN-Befehlssatz: 'kompakt' als knapper Text für den Kontext eines Modells (Befehle, Kodierung, Grenzen, ausgeführte Beispiele), 'json' als Tabelle, 'zielmatrix' als Abdeckung Befehl × Ziel, 'grammatik' als GBNF für grammatikgeführte Ausgabe. Vor dem ersten kiz_kompilieren einmal lesen.",
     "input_schema": {
       "type": "object",
       "additionalProperties": false,
@@ -143,8 +143,30 @@
           "enum": [
             "kompakt",
             "json",
-            "zielmatrix"
+            "zielmatrix",
+            "grammatik"
           ]
+        }
+      }
+    }
+  },
+  {
+    "name": "kiz_naechste",
+    "description": "Geführte Erzeugung: nennt zu einem Programmanfang die Befehle, die als Nächstes stehen dürfen (aus Stapeltiefe, Sprungzielen, Aufrufen und Handlern), die gesetzten und offenen Sprungmarken und ob das Programm vollständig ist. 'gesperrt' nennt zu jedem Grund die Befehle, die jetzt nicht gehen.",
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instruktionen": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "die bisherigen Zeilen, auch leer; 'name:' setzt eine Sprungmarke"
+        },
+        "text": {
+          "type": "string",
+          "description": "dasselbe als Text"
         }
       }
     }

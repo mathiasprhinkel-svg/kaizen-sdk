@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """KAIZEN als interne Maschinensprache für KI-Systeme: der Vertrag `kaizen.ki/1`.
 
-Fünf Funktionen, jede nimmt ein JSON-fähiges Wörterbuch und liefert eines -- nie eine Ausnahme, nie Text außerhalb
+Sechs Funktionen, jede nimmt ein JSON-fähiges Wörterbuch und liefert eines -- nie eine Ausnahme, nie Text außerhalb
 des Ergebnisses. Sie brauchen keinen Wirt, nur die Standardbibliothek:
 
 * `kompilieren` -- Instruktionsfolge -> KIZ-Bitcode (das Programm IST sein Bitcode);
@@ -65,6 +65,12 @@ class _Anfragefehler(ValueError):
     def __init__(self, art: str, text: str) -> None:
         super().__init__(text)
         self.art = art
+
+
+def _reparatur(zeilen: list[str]) -> list[dict[str, Any]]:
+    from .fuehrung import reparatur
+
+    return reparatur(zeilen)
 
 
 def _fehler(art: str, text: str, **mehr: Any) -> dict[str, Any]:
@@ -147,8 +153,8 @@ def _grenze(anfrage: dict[str, Any], feld: str, standard: float, hoechstens: flo
     return wert
 
 
-def instruktionen_aus(anfrage: dict[str, Any]) -> list[str]:
-    """Die Instruktionsfolge einer Anfrage: Liste `instruktionen` oder `text` (eine Instruktion je Zeile oder durch
+def _zeilen_aus(anfrage: dict[str, Any], *, leer_erlaubt: bool = False) -> list[str]:
+    """Die Zeilen einer Anfrage ohne Kommentare, noch mit Marken; `zeile` in Reparaturhinweisen zählt hier ab 0. Die Instruktionsfolge einer Anfrage: Liste `instruktionen` oder `text` (eine Instruktion je Zeile oder durch
     Leerzeichen getrennt; `name:` setzt eine Sprungmarke, `@name` benutzt sie; `;` und `#` beginnen einen Kommentar)."""
     if "instruktionen" in anfrage:
         roh = anfrage["instruktionen"]
@@ -163,11 +169,16 @@ def instruktionen_aus(anfrage: dict[str, Any]) -> list[str]:
     else:
         raise _Anfragefehler("ANFRAGE", "die Anfrage braucht 'instruktionen' (Liste) oder 'text'")
     zeilen = [z for z in zeilen if z]
-    if not zeilen:
+    if not zeilen and not leer_erlaubt:
         raise _Anfragefehler("ANFRAGE", "keine Instruktion angegeben")
     if len(zeilen) > 2 * MAX_PROGRAM_LENGTH_V5:
         raise _Anfragefehler("ANFRAGE", "zu viele Zeilen")
-    return assemble_v5(zeilen)
+    return zeilen
+
+
+def instruktionen_aus(anfrage: dict[str, Any]) -> list[str]:
+    """Die fertige Instruktionsfolge einer Anfrage, Marken in Sprungziele aufgelöst (Formen: `_zeilen_aus`)."""
+    return assemble_v5(_zeilen_aus(anfrage))
 
 
 def packen(instruktionen: list[str]) -> bytes:
@@ -191,8 +202,13 @@ def _kopf(bitcode: bytes) -> dict[str, Any]:
 @_sicher
 def kompilieren(anfrage: dict[str, Any]) -> dict[str, Any]:
     """Instruktionsfolge -> KIZ-Bitcode. Eingabe `instruktionen` (Liste) oder `text`; Ausgabe `bitcode_hex`, SHA-256,
-    Größe, Zahl der Instruktionen und ob erweiterte (v6-)Befehle benutzt sind."""
-    return _gut(**_kopf(packen(instruktionen_aus(anfrage))))
+    Größe, Zahl der Instruktionen und ob erweiterte (v6-)Befehle benutzt sind. Im Fehlerfall nennt `fehler.reparatur` je
+    Stelle die Ursache und einen Vorschlag."""
+    zeilen = _zeilen_aus(anfrage)
+    try:
+        return _gut(**_kopf(packen(assemble_v5(zeilen))))
+    except KaizenDecodeError as fehler:
+        return _fehler(_dekodierart(str(fehler)), str(fehler), reparatur=_reparatur(zeilen))
 
 
 # ---------------------------------------------------------------------- 2 prüfen
@@ -200,7 +216,7 @@ def kompilieren(anfrage: dict[str, Any]) -> dict[str, Any]:
 def pruefen(anfrage: dict[str, Any]) -> dict[str, Any]:
     """Bitcode prüfen: Container und Prüfsumme, Befehle und Operanden, Sprungziele, Stapeltiefe, Erreichbarkeit; mit
     `z3: true` zusätzlich Division durch null bis zur Entroll-Schranke (nur wenn Z3 installiert ist). `gueltig` heißt:
-    kein Befund widerspricht; `bewiesen` nennt, welche Befunde Beweise sind."""
+    kein Befund widerspricht; `bewiesen` nennt, welche Befunde Beweise sind; `reparatur` steht nur bei `gueltig: false`."""
     from .verifier import DEFAULT_UNROLL, KaizenVerifyError, verify_program
 
     bitcode = _bitcode(anfrage)
@@ -210,12 +226,13 @@ def pruefen(anfrage: dict[str, Any]) -> dict[str, Any]:
     try:
         bericht = verify_program(programm, unroll=entrollen, use_z3=bool(anfrage.get("z3", False)))
     except KaizenVerifyError as fehler:
-        return _gut(**_kopf(bitcode), gueltig=False, pruefbar=False, grund=str(fehler), befunde=[])
+        return _gut(**_kopf(bitcode), gueltig=False, pruefbar=False, grund=str(fehler), befunde=[],
+                    reparatur=_reparatur(programm))
     befunde = [f.as_dict() for f in bericht.findings]
     return _gut(**_kopf(bitcode), gueltig=bericht.ok, pruefbar=True, befunde=befunde,
                 bewiesen=sorted({b["check"] for b in befunde if b["proved"]}),
                 z3={"vorhanden": bericht.z3_available, "grund": bericht.z3_reason},
-                schranke=bericht.unrolled,
+                schranke=bericht.unrolled, **({} if bericht.ok else {"reparatur": _reparatur(programm)}),
                 bedeutung="keine Verletzung bis zur Schranke gefunden; kein Beweis für unbegrenzte Läufe")
 
 
@@ -377,8 +394,8 @@ def ziel(anfrage: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------- 5 isa_beschreiben
 @_sicher
 def isa_beschreiben(anfrage: dict[str, Any]) -> dict[str, Any]:
-    """Der Befehlssatz für Modelle: `form` = `kompakt` (Text für den Kontext eines Modells), `json` (Tabelle) oder
-    `zielmatrix` (Befehl × Ziel). Erzeugt aus den Tabellen der ISA, nicht von Hand."""
+    """Der Befehlssatz für Modelle: `form` = `kompakt` (Text für den Kontext eines Modells), `json` (Tabelle),
+    `zielmatrix` (Befehl × Ziel) oder `grammatik` (GBNF für grammatikgeführte Ausgabe). Erzeugt aus den Tabellen der ISA, nicht von Hand."""
     from . import isa_text
 
     form = anfrage.get("form", "kompakt")
@@ -390,11 +407,32 @@ def isa_beschreiben(anfrage: dict[str, Any]) -> dict[str, Any]:
         from .zielmatrix import matrix
 
         return _gut(form=form, zielmatrix=matrix())
-    raise _Anfragefehler("ANFRAGE", "'form' ist 'kompakt', 'json' oder 'zielmatrix'")
+    if form == "grammatik":
+        from .fuehrung import grammatik
+
+        text = grammatik()
+        return _gut(form=form, text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
+    raise _Anfragefehler("ANFRAGE", "'form' ist 'kompakt', 'json', 'zielmatrix' oder 'grammatik'")
+
+
+# ---------------------------------------------------------------------- 6 nächste Befehle
+@_sicher
+def naechste(anfrage: dict[str, Any]) -> dict[str, Any]:
+    """Geführte Erzeugung: zu einem Anfang (`instruktionen` oder `text`, auch leer) die Befehle, die als Nächstes stehen dürfen,
+    mit Operandenbreiten, Sprungmarken und offenen Marken; `gesperrt` nennt je Grund die übrigen Befehle, `ende` sagt, ob das
+    Programm vollständig ist. Ein schon falscher Anfang kommt als Fehler mit `fehler.reparatur` zurück."""
+    from . import fuehrung
+
+    zeilen = _zeilen_aus({"instruktionen": [], **anfrage} if "text" not in anfrage else anfrage, leer_erlaubt=True)
+    falsch = [r for r in _reparatur(zeilen) if r["art"] not in fuehrung.NOCH_OFFEN]
+    if falsch:
+        return _fehler("BEFEHL_UNBEKANNT", falsch[0]["text"], reparatur=falsch)
+    return _gut(**fuehrung.naechste(zeilen))
 
 
 FUNKTIONEN = {"kompilieren": kompilieren, "pruefen": pruefen, "ausfuehren": ausfuehren, "ziel": ziel,
-              "isa_beschreiben": isa_beschreiben}
+              "isa_beschreiben": isa_beschreiben, "naechste": naechste}
 
-__all__ = ["FEHLERARTEN", "FUNKTIONEN", "VERTRAG", "ausfuehren", "instruktionen_aus", "isa_beschreiben", "kompilieren", "packen",
+__all__ = ["FEHLERARTEN", "FUNKTIONEN", "VERTRAG", "ausfuehren", "instruktionen_aus", "isa_beschreiben", "kompilieren", "naechste",
+           "packen",
            "pruefen", "ziel", "zielliste"]

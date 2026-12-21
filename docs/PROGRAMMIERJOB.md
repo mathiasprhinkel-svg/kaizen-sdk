@@ -33,7 +33,7 @@ Eine Instruktionsfolge als Text ist nur ein Eingabeweg (Owner, Tests, Studio) un
    läuft mit den Rechten des Windows-Benutzers (unter WSL mit Zugriff auf `/mnt/*`); Laufordner, Umgebung und Zeitgrenze begrenzen
    Spuren, Geheimnisse und Dauer, nicht den Dateizugriff. Das ist vertretbar, weil nur Quelltext aus dem eigenen Übersetzer läuft
    (die Befehle aus `isa_v5` und `isa_v6` kennen als Ein- und Ausgabe nur `IN` und `OUT`, seit 0.2.0 dazu das Lesen
-   der Eingabeliste über `INAT`/`INCNT`, keine Datei- oder Netzbefehle; 95 gezählt am 01.11.2026, 98 am 12.11.2026). PowerShell läuft mit `-NoProfile
+   der Eingabeliste über `INAT`/`INCNT`, keine Datei- oder Netzbefehle; 95 gezählt am 01.11.2026, 98 am 12.11.2026, 113 am 20.12.2026; Dateien, Zeit und Zufall nur über `HOSTCALL` mit Zulassung). PowerShell läuft mit `-NoProfile
    -NonInteractive -File`; die Ausführungsrichtlinie des Systems bleibt unverändert (kein `-ExecutionPolicy`), verbietet sie das
    Skript, ist die Rundreise UNVERIFIED. Ausgeführt wird nur der Quelltext, den der Job im Zielschritt selbst erzeugt hat.
    Ausgaberegel: bash, powershell und Skripte drucken ab zwei Zeichen Text, sonst eine Zahl je Zeile; bat und c immer eine Zahl je
@@ -58,10 +58,12 @@ ob gcc bzw. zig vorhanden ist.
 |---|---|
 | Registerbefehle | bash, powershell, bat (Ersatzfolge siehe unten), cuda |
 | Heap (`ALLOC`, `FREE`) | cuda (kein Platz im festen Thread-Zustand) |
-| `F32DEMOTE`/`F32PROMOTE` | bash |
+| `F32DEMOTE`/`F32PROMOTE` | bash, bat |
+| Ausnahmen (`TRY`, `ENDTRY`, `THROW`), Felder (`VFADD` bis `VFMATMUL`) | bash, bat |
+| `HOSTCALL` | bash, powershell, bat |
 | Gleitkomma, feste 64-Bit-Befehle | bat (kein Gleitkomma, kein 64-Bit-Typ) |
 
-Seit dem 12.11.2026 stellen Python, C99, JavaScript und Arduino (und alle Rahmen auf diesen Erzeugern) jeden der 98
+Seit dem 12.11.2026 stellen Python, C99, JavaScript und Arduino (und alle Rahmen auf diesen Erzeugern) jeden der 113
 Befehle dar, auch die Registerbefehle mit ihren Fehlerfällen (doppelte Belegung, Sicht breiter als das Register, Wert
 passt nicht in die Sicht). Die vollständige Matrix Befehl × Ziel ist erzeugt: [sdk/ZIELMATRIX.md](sdk/ZIELMATRIX.md);
 jeder Befehl wird in jedem dieser Ziele gegen die VM geprüft.

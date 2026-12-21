@@ -42,11 +42,13 @@ statischen Prüfungen trotzdem, und die Solver-Prüfungen erscheinen als
 """
 from __future__ import annotations
 
+import math
 import operator
 from dataclasses import dataclass, field
 from typing import Any
 
-from .isa_v5 import OPCODES_V5, split_operand_v5
+from .ausnahmen import CODE_DIVISION, FANGBARE_BEFEHLE
+from .isa_v5 import OPCODES_V5, SPRUNGBEFEHLE, split_operand_v5
 from .isa_v6 import EXT_OPCODES, EXT_STACK_EFFECT
 
 VERIFIER_SCHEMA = "kaizen.verify/1"
@@ -161,7 +163,7 @@ def check_hostcall(parsed: list[tuple[str, tuple[int, ...]]], faehigkeiten: Any 
         return []
     from .fremd import eintrag, konstante_kennung
 
-    ziele = {ops[0] for name, ops in parsed if name in ("JMP", "JZ", "JNZ", "CALL")}
+    ziele = {ops[0] for name, ops in parsed if name in SPRUNGBEFEHLE}
     mit_calli = any(name == "CALLI" for name, _ in parsed)
     for pc in stellen:
         kennung = konstante_kennung(parsed, pc)
@@ -216,7 +218,7 @@ def check_stack_depth(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding
     """
     n = len(parsed)
     Zustand = tuple[int, tuple[int, ...]]           # (pc, Rücksprungstapel)
-    best: dict[Zustand, int] = {(0, ()): 0}
+    best: dict[Zustand, float] = {(0, ()): 0}
     queue: list[Zustand] = [(0, ())]
     findings: list[Finding] = []
     seen_underflow = False
@@ -252,10 +254,18 @@ def check_stack_depth(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding
                 targets = [(operands[0], calls + (pc + 1,))]
         elif name == "RET":
             targets = [(calls[-1], calls[:-1])] if calls else []
-        elif name == "HALT":
-            targets = []
+        elif name in ("HALT", "THROW"):
+            targets = []                    # THROW: den Weg zum Handler trägt die Kante des TRY
+        elif name == "TRY":
+            # am Ziel liegt der Code über der gemerkten Tiefe; tiefer verbraucht heißt Laufzeitfehler, nicht Handler
+            targets = [(pc + 1, calls)]
+            fang = (operands[0], calls)
+            if 0 <= fang[0] < n and (fang not in best or new_depth + 1 < best[fang]):
+                best[fang] = new_depth + 1
+                queue.append(fang)
         elif name == "CALLI":
-            targets = [(pc + 1, calls)]     # Ziel unbekannt -- eigener Befund unten
+            new_depth = math.inf            # Ziel und Wirkung unbekannt: dahinter ist kein Unterlauf bewiesen
+            targets = [(pc + 1, calls)]
         else:
             targets = [(pc + 1, calls)]
 
@@ -268,8 +278,9 @@ def check_stack_depth(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding
 
     if not seen_underflow:
         findings.append(Finding(
-            check="stack_underflow", ok=True, proved=True,
-            detail="auf keinem Pfad kann der Stapel leerlaufen (strukturell, für jede Eingabe)"))
+            check="stack_underflow", ok=True, proved=not any(name == "CALLI" for name, _ in parsed),
+            detail="auf keinem Pfad kann der Stapel leerlaufen (strukturell, für jede Eingabe)"
+                   + ("; hinter CALLI ist die Tiefe unbekannt und nicht geprüft" if any(name == "CALLI" for name, _ in parsed) else "")))
     return findings
 
 
@@ -291,9 +302,9 @@ def check_reachability(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Findin
         name, operands = parsed[pc]
         if name == "JMP":
             queue.append(operands[0])
-        elif name in ("JZ", "JNZ", "CALL"):
+        elif name in ("JZ", "JNZ", "CALL", "TRY"):
             queue.extend((operands[0], pc + 1))
-        elif name in ("HALT", "RET"):
+        elif name in ("HALT", "RET", "THROW"):
             pass
         else:
             queue.append(pc + 1)
@@ -316,7 +327,7 @@ def check_reachability(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Findin
 def check_jump_targets(parsed: list[tuple[str, tuple[int, ...]]]) -> list[Finding]:
     n = len(parsed)
     bad = [(i, name, operands[0]) for i, (name, operands) in enumerate(parsed)
-           if name in ("JMP", "JZ", "JNZ", "CALL") and not 0 <= operands[0] < n]
+           if name in SPRUNGBEFEHLE and not 0 <= operands[0] < n]
     if bad:
         i, name, target = bad[0]
         return [Finding(check="jump_targets", ok=False, at=i, proved=True,
@@ -363,6 +374,21 @@ def _as_constant(z3: Any, expr: Any) -> int | None:
 #: Schranke 1, heißt das 'nicht prüfbar'.
 DEFAULT_MAX_SYMBOLIC_STEPS = 120_000
 
+#: Befehle, die Speicherzellen schreiben, ohne dass der symbolische Durchlauf sie nachbildet
+_SPEICHERSCHREIBER = frozenset({"MEMCPY", "MEMSET", "STOREB", "VFADD", "VFMUL", "VFSCALE", "VFMATMUL"})
+
+
+def _schreibt_speicher(parsed: list[tuple[str, tuple[int, ...]]], pc: int) -> bool:
+    """Schreibt der nicht nachgebildete Befehl an `pc` Speicherzellen? Beim HOSTCALL nur `datei.lesen`."""
+    if parsed[pc][0] != "HOSTCALL":
+        return parsed[pc][0] in _SPEICHERSCHREIBER
+    from .fremd import eintrag, konstante_kennung
+
+    kennung = konstante_kennung(parsed, pc)
+    e = eintrag(kennung) if kennung is not None else None
+    return e is None or e["name"] == "datei.lesen"
+
+
 _DIVISIONEN = ("DIV", "MOD", "DIVU", "MODU", "DIVU32", "MODU32", "FDIV")
 
 #: Zweistellige Wortbefehle, die auf 64-Bit-Bitvektoren genau der VM entsprechen (Umlauf inklusive).
@@ -384,13 +410,13 @@ def _erreicht_division(parsed: list[tuple[str, tuple[int, ...]]]) -> set[int]:
     for pc, (name, operands) in enumerate(parsed):
         if name == "JMP":
             ziele = [operands[0]]
-        elif name in ("JZ", "JNZ"):
+        elif name in ("JZ", "JNZ", "TRY"):
             ziele = [operands[0], pc + 1]
         elif name == "CALL":
             ziele = [operands[0], pc + 1]
         elif name == "RET":
             ziele = ruecksprung
-        elif name == "HALT":
+        elif name in ("HALT", "THROW"):     # nach einem THROW: über die Kante des TRY und den Handler im Pfadzustand
             ziele = []
         elif name == "CALLI":
             ziele = list(range(n))      # Ziel unbekannt -- alles
@@ -433,9 +459,9 @@ def _rekursion(parsed: list[tuple[str, tuple[int, ...]]]) -> int | None:
                 offen.append(pc + 1)
             elif name == "JMP":
                 offen.append(operands[0])
-            elif name in ("JZ", "JNZ"):
+            elif name in ("JZ", "JNZ", "TRY"):
                 offen.extend((operands[0], pc + 1))
-            elif name not in ("RET", "HALT"):
+            elif name not in ("RET", "HALT", "THROW"):
                 offen.append(pc + 1)
         return aus
 
@@ -502,6 +528,10 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
     Werten nicht nachgebildeter Instruktionen, wird die Stelle als
     'ungeprüft' geführt, nicht als Fehler -- ein Gegenbeispiel aus einem
     freien Platzhalter ist keines.
+
+    Unter einem `TRY` ist eine Division durch null kein Befund, sondern ein
+    Weg zur Fehlerbehandlung (Code -1); jeder andere fangbare Befehl
+    (`ausnahmen.FANGBARE_BEFEHLE`) öffnet denselben Weg mit freiem Code.
     """
     z3, reason = _load_z3()
     if z3 is None:
@@ -548,6 +578,13 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                 offen.extend(e.children())
         return gefunden
 
+    def lesen(mem: dict[int | None, Any], zelle: int, pc: int) -> dict[int | None, Any]:
+        """Ist der Speicher unbekannt (Schlüssel None: der Befehl, der ihn beschrieb), bekommt die Zelle beim ersten Lesen
+        einen festen freien Wert -- eine Prüfung `x != 0` davor gilt dann auch für das nächste Lesen."""
+        if None not in mem or zelle in mem:
+            return mem
+        return {**mem, zelle: frei(f"m{pc}", unmodelliert=mem[None])}
+
     def wert(model: Any, d: Any) -> str:
         v = model[d]
         return str(v.as_signed_long()) if z3.is_bv_value(v) else str(v)
@@ -569,15 +606,26 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
         # Stelle mit gleich vielen Bedingungen können Verschiedenes wissen,
         # und den zweiten zu verwerfen hiesse, einen Pfad ungeprüft zu
         # lassen. Die Schranke je Stelle und Pfad hält die Suche endlich.
-        work: list[tuple[int, list[Any], dict[int, Any], list[Any], tuple[int, ...], dict[int, int]]] = [
-            (0, [], {}, [], (), {})]
+        # Zuletzt der Handler-Keller: (Ziel, Stapeltiefe, Aufruftiefe) je offenem TRY.
+        Handler = tuple[tuple[int, int, int], ...]
+        work: list[tuple[int, list[Any], dict[int | None, Any], list[Any], tuple[int, ...], dict[int, int], Handler]] = [
+            (0, [], {}, [], (), {}, ())]
+
+        def zum_handler(code: Any, stack: list[Any], mem: dict[int | None, Any], path: list[Any], calls: tuple[int, ...],
+                        besuche: dict[int, int], handler: Handler) -> None:
+            """Der Weg zur Fehlerbehandlung; liegt der Stapel unter der gemerkten Tiefe, endet der Pfad."""
+            fang_ziel, tiefe, aufruftiefe = handler[-1]
+            if len(stack) >= tiefe:
+                work.append((fang_ziel, [*stack[:tiefe], code], dict(mem), path, calls[:aufruftiefe], besuche, handler[:-1]))
+
         while work:
             if schritte[0] >= max_steps:
                 return {"art": "budget", "offen": len(work)}
-            pc, stack, mem, path, calls, besuche = work.pop()
+            pc, stack, mem, path, calls, besuche, handler = work.pop()
             schritte[0] += 1
             # Nichts mehr zu teilen: weder hier noch nach einem Rücksprung.
-            if not 0 <= pc < n or (pc not in relevant and not any(r in relevant for r in calls)):
+            if not 0 <= pc < n or (pc not in relevant and not any(r in relevant for r in calls)
+                                   and not any(h[0] in relevant for h in handler)):
                 continue
             if besuche.get(pc, 0) >= k:
                 abgeschnitten += 1
@@ -593,7 +641,29 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
             ziel: int | None = pc + 1
             aufrufe = calls
 
-            if name in _DIVISIONEN and ist_abbruch(parsed, pc):
+            if handler and name in FANGBARE_BEFEHLE and name not in _DIVISIONEN:
+                adresse = _as_constant(z3, stack[-1]) if stack and name in ("LOADI", "STOREI") else None
+                if adresse is None or not 0 <= adresse < 65536:
+                    # ein Block kann halb geschrieben sein: dann gilt über den Speicher nichts mehr
+                    zum_handler(frei(f"e{pc}", unmodelliert=name), stack, {None: name} if _schreibt_speicher(parsed, pc) else mem,
+                                path, calls, besuche, handler)
+            if name in _DIVISIONEN and handler and stack:
+                divisor = stack[-1]
+                fest = _as_constant(z3, divisor)
+                if fest is None:
+                    solver.push()
+                    solver.add(*path, divisor == null)
+                    moeglich = solver.check() != z3.unsat
+                    solver.pop()
+                else:
+                    moeglich = fest == 0
+                if moeglich:
+                    zum_handler(bv(CODE_DIVISION), stack, mem, path if fest is not None else path + [divisor == null],
+                                calls, besuche, handler)
+                    if fest is not None:
+                        continue
+                    path = path + [divisor != null]
+            elif name in _DIVISIONEN and ist_abbruch(parsed, pc):
                 abbrueche.add(pc)              # absichtlicher Abbruch: der Pfad endet hier mit einem Laufzeitfehler
                 continue
             if name in _DIVISIONEN:
@@ -610,7 +680,7 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                         if beteiligt & ungenau.keys():
                             ungeprueft.append((pc, ", ".join(sorted({ungenau[x] for x in beteiligt & ungenau.keys()}))))
                             stack.append(frei(f"q{pc}", unmodelliert=name))
-                            work.append((pc + 1, stack, mem, path, calls, besuche))
+                            work.append((pc + 1, stack, mem, path, calls, besuche, handler))
                             continue
                         example = {str(d): wert(model, d) for d in model.decls()}
                         return {"art": "gegenbeispiel", "befund": Finding(
@@ -634,8 +704,21 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                     stack.append(z3.URem(dividend, divisor))
                 else:
                     stack.append(frei(f"q{pc}", unmodelliert=name))
-            elif name == "PUSHI":
+            elif name in ("PUSHI", "PUSHW"):
                 stack.append(bv(operands[0]))
+            elif name == "APPW":
+                stack.append((pop() << bv(16)) | bv(operands[0]))
+            elif name == "TRY":
+                handler = (*handler, (operands[0], len(stack), len(calls)))
+            elif name == "ENDTRY":
+                if not handler:
+                    continue                    # Laufzeitfehler: der Pfad endet
+                handler = handler[:-1]
+            elif name == "THROW":
+                code = stack[-1] if stack else frei("in")
+                if handler:
+                    zum_handler(code, stack, mem, path, calls, besuche, handler)
+                continue
             elif name == "IN":
                 stack.append(frei("in"))
             elif name in ("ADD", "SUB", "MUL", "AND", "OR", "XOR"):
@@ -671,6 +754,7 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                 mem[operands[0]] = pop()
             elif name == "LOAD":
                 # Eine nie beschriebene Zelle ist 0 -- so verhält sich die VM.
+                mem = lesen(mem, operands[0], pc)
                 stack.append(mem.get(operands[0], null))
             elif name == "STOREI":
                 addr = pop()
@@ -680,21 +764,23 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                 if const is None:
                     # Berechnete Adresse: welche Zelle getroffen wird, ist
                     # unbekannt -- also gilt nichts mehr über den Speicher.
-                    mem.clear()
+                    mem = {None: name}
                 else:
                     mem[const] = value
             elif name == "LOADI":
                 addr = pop()
                 const = _as_constant(z3, addr)
+                if const is not None:
+                    mem = lesen(mem, const, pc)
                 stack.append(mem.get(const, null) if const is not None else frei(f"m{pc}"))
             elif name in ("JZ", "JNZ"):
                 test = z3.simplify(pop())
                 taken = (test == null) if name == "JZ" else (test != null)
                 fest = _as_constant(z3, test)
                 if fest is None or (fest == 0) == (name == "JZ"):
-                    work.append((operands[0], list(stack), dict(mem), path + [taken], calls, besuche))
+                    work.append((operands[0], list(stack), dict(mem), path + [taken], calls, besuche, handler))
                 if fest is None or (fest == 0) != (name == "JZ"):
-                    work.append((pc + 1, list(stack), dict(mem), path + [z3.Not(taken)], calls, besuche))
+                    work.append((pc + 1, list(stack), dict(mem), path + [z3.Not(taken)], calls, besuche, handler))
                 continue
             elif name == "JMP":
                 ziel = operands[0]
@@ -707,6 +793,8 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
             elif name == "RET":
                 # ohne Aufrufer endet die VM mit einem Laufzeitfehler -- kein Teilen mehr
                 ziel, aufrufe = (calls[-1], calls[:-1]) if calls else (None, calls)
+                while handler and handler[-1][2] > len(aufrufe):
+                    handler = handler[:-1]      # das TRY der verlassenen Funktion
             else:
                 # Unmodellierte Instruktion: der Stapel wird nach ihrer
                 # bekannten Wirkung fortgeschrieben, die Werte werden frei
@@ -719,8 +807,10 @@ def check_division_by_zero(parsed: list[tuple[str, tuple[int, ...]]], *,
                     pop()
                 for _ in range(gives):
                     stack.append(frei(f"v{pc}", unmodelliert=name))
+                if _schreibt_speicher(parsed, pc):
+                    mem = {None: name}
             if ziel is not None:
-                work.append((ziel, stack, mem, path, aufrufe, besuche))
+                work.append((ziel, stack, mem, path, aufrufe, besuche, handler))
         return {"art": "fertig", "abgeschnitten": abgeschnitten, "ungeprueft": ungeprueft, "abbrueche": abbrueche}
 
     erreicht: dict[str, Any] | None = None

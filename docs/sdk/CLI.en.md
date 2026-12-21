@@ -52,7 +52,7 @@ Alias: `kaizen ki`
 
 | Argument | Meaning |
 |---|---|
-| `tool` | kiz_kompilieren, kiz_pruefen, kiz_ausfuehren, kiz_ziel or isa_beschreiben |
+| `tool` | kiz_kompilieren, kiz_pruefen, kiz_ausfuehren, kiz_ziel, kiz_naechste or isa_beschreiben |
 
 | Option | Meaning |
 |---|---|

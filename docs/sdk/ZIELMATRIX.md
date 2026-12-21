@@ -8,11 +8,11 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 
 | Ziel | Sprache | Zahlen | benannte Abweichung von der VM | darstellbar |
 |---|---|---|---|---|
-| `python` | Python 3 | int (unbegrenzt) | keine | 99 von 99 |
-| `c` | C99 | int64_t | Überlauf ab \|x\| >= 2^63; HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 99 von 99 |
-| `javascript` | ECMAScript (ES2020+) | BigInt | HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 99 von 99 |
-| `arduino` | Arduino C++ | int64_t | Überlauf ab \|x\| >= 2^63; `IN` liest von Serial und blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: 4096 Zellen (mit Heap 32768), 256 Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096; HOSTCALL: libm des Boards, ohne Toleranzzusage (AVR: double hat 32 Bit) | 99 von 99 |
-| `cuda` | CUDA C++ | int64_t | Überlauf ab \|x\| >= 2^63; ein Programm je Thread mit festem Zustand (64 Stapelwerte, 256 Zellen, 16 Ausgaben, 100000 Schritte); kein Heap, keine Register; HOSTCALL: Gerätefunktionen mit der Fehlerschranke des CUDA-Handbuchs (nicht gemessen) | 93 von 99; fehlt: RALLOC, RFREE, RLOAD, RSTORE, ALLOC, FREE |
+| `python` | Python 3 | int (unbegrenzt) | keine | 113 von 113 |
+| `c` | C99 | int64_t | Überlauf ab \|x\| >= 2^63; HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 113 von 113 |
+| `javascript` | ECMAScript (ES2020+) | BigInt | HOSTCALL: Mathebibliothek des Ziels, bis 1 ULP neben der VM (Katalog kaizen.fremd/1) | 113 von 113 |
+| `arduino` | Arduino C++ | int64_t | Überlauf ab \|x\| >= 2^63; `IN` liest von Serial und blockiert, bis eine Zahl anliegt; Speicher für Mikrocontroller: 4096 Zellen (mit Heap 32768), 256 Stapelwerte, Aufrufe und Ausgaben (wählbar) statt 65536 und 4096; HOSTCALL: libm des Boards, ohne Toleranzzusage (AVR: double hat 32 Bit) | 113 von 113 |
+| `cuda` | CUDA C++ | int64_t | Überlauf ab \|x\| >= 2^63; ein Programm je Thread mit festem Zustand (64 Stapelwerte, 256 Zellen, 16 Ausgaben, 100000 Schritte); kein Heap, keine Register; HOSTCALL: Gerätefunktionen mit der Fehlerschranke des CUDA-Handbuchs (nicht gemessen) | 107 von 113; fehlt: RALLOC, RFREE, RLOAD, RSTORE, ALLOC, FREE |
 
 | Befehl | python | c | javascript | arduino | cuda |
 |---|---|---|---|---|---|
@@ -62,6 +62,8 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 | `DEPTH` | ja | ja | ja | ja | ja |
 | `NIP` | ja | ja | ja | ja | ja |
 | `TUCK` | ja | ja | ja | ja | ja |
+| `PUSHW` | ja | ja | ja | ja | ja |
+| `APPW` | ja | ja | ja | ja | ja |
 | `ABS` | ja | ja | ja | ja | ja |
 | `MIN` | ja | ja | ja | ja | ja |
 | `MAX` | ja | ja | ja | ja | ja |
@@ -75,6 +77,8 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 | `GTU` | ja | ja | ja | ja | ja |
 | `CLZ` | ja | ja | ja | ja | ja |
 | `POPCNT` | ja | ja | ja | ja | ja |
+| `MULHU` | ja | ja | ja | ja | ja |
+| `BSWAP` | ja | ja | ja | ja | ja |
 | `ITOF` | ja | ja | ja | ja | ja |
 | `FTOI` | ja | ja | ja | ja | ja |
 | `FADD` | ja | ja | ja | ja | ja |
@@ -87,6 +91,7 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 | `FSQRT` | ja | ja | ja | ja | ja |
 | `FFLOOR` | ja | ja | ja | ja | ja |
 | `FABS` | ja | ja | ja | ja | ja |
+| `FRINT` | ja | ja | ja | ja | ja |
 | `ALLOC` | ja | ja | ja | ja | nein |
 | `FREE` | ja | ja | ja | ja | nein |
 | `MEMCPY` | ja | ja | ja | ja | ja |
@@ -115,4 +120,13 @@ Rundreise je Ziel (alle Befehle, Randwerte, Fehlerfälle).
 | `INAT` | ja | ja | ja | ja | ja |
 | `INCNT` | ja | ja | ja | ja | ja |
 | `HOSTCALL` | ja | ja | ja | ja | ja |
-| **darstellbar** | 99 von 99 | 99 von 99 | 99 von 99 | 99 von 99 | 93 von 99 |
+| `TRY` | ja | ja | ja | ja | ja |
+| `ENDTRY` | ja | ja | ja | ja | ja |
+| `THROW` | ja | ja | ja | ja | ja |
+| `VFADD` | ja | ja | ja | ja | ja |
+| `VFMUL` | ja | ja | ja | ja | ja |
+| `VFSCALE` | ja | ja | ja | ja | ja |
+| `VFSUM` | ja | ja | ja | ja | ja |
+| `VFDOT` | ja | ja | ja | ja | ja |
+| `VFMATMUL` | ja | ja | ja | ja | ja |
+| **darstellbar** | 113 von 113 | 113 von 113 | 113 von 113 | 113 von 113 | 107 von 113 |

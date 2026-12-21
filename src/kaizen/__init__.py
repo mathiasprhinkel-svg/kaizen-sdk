@@ -8,7 +8,7 @@ freie) Rechenkern-ISA mit 6 Instruktionen; wird schrittweise erweitert
 Eigenständiges Modul mit eigener Version, dokumentiert in ADR-0085 mit
 demselben Umfang wie jede andere reale Änderung (Tests, Version, Docs)."""
 #: Modulversion; Quelle ist `module/kaizen/modul.kiz` (Gleichheit prüft `tests/test_kaizen_ki_vertrag.py`)
-__version__ = "0.5.2"
+__version__ = "0.6.0"
 
 from .isa import (
     INSTRUCTIONS,
@@ -98,6 +98,7 @@ from .registers import (
 from .ki import ausfuehren as kiz_ausfuehren
 from .ki import isa_beschreiben
 from .ki import kompilieren as kiz_kompilieren
+from .ki import naechste as kiz_naechste
 from .ki import pruefen as kiz_pruefen
 from .ki import ziel as kiz_ziel
 from .cuda_target import compile_bitcode_to_cuda, cuda_parameter
@@ -107,6 +108,7 @@ __all__ = [
     "kiz_pruefen",
     "kiz_ausfuehren",
     "kiz_ziel",
+    "kiz_naechste",
     "isa_beschreiben",
     "compile_bitcode_to_cuda",
     "cuda_parameter",

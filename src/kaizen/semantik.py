@@ -180,6 +180,16 @@ def max_(a: int, b: int) -> int:
 #  Bitoperationen
 # --------------------------------------------------------------------
 
+def mulhu(a: int, b: int) -> int:
+    """Obere 64 Bit des vorzeichenlosen 128-Bit-Produkts."""
+    return s64((u64(a) * u64(b)) >> WORT_BITS)
+
+
+def bswap(a: int) -> int:
+    """Die acht Bytes in umgekehrter Reihenfolge."""
+    return s64(int.from_bytes(u64(a).to_bytes(8, "little"), "big"))
+
+
 def und(a: int, b: int) -> int:
     return s64(u64(a) & u64(b))
 
@@ -404,7 +414,7 @@ TABELLE: dict[str, tuple[int, object]] = {
     "ADD": (2, add), "SUB": (2, sub), "MUL": (2, mul), "DIV": (2, div),
     "MOD": (2, mod), "NEG": (1, neg), "ABS": (1, abs_),
     "MIN": (2, min_), "MAX": (2, max_),
-    "DIVU": (2, divu), "MODU": (2, modu),
+    "DIVU": (2, divu), "MODU": (2, modu), "MULHU": (2, mulhu), "BSWAP": (1, bswap),
     "AND": (2, und), "OR": (2, oder), "XOR": (2, xor), "NOT": (1, nicht),
     "SHL": (2, shl), "SHR": (2, sar), "SHRU": (2, shru), "SAR": (2, sar),
     "ROL": (2, rol), "ROR": (2, ror),
@@ -467,7 +477,7 @@ __all__ = ["INT64_MAX", "INT64_MIN", "KaizenSemantikFehler", "RANDWERTE",
 #: Reihenfolge ihrer Abhängigkeiten.
 _EINBETTBAR = (
     "s64", "u64", "_weite", "add", "sub", "mul", "neg", "div", "mod",
-    "divu", "modu", "abs_", "min_", "max_", "und", "oder", "xor", "nicht",
+    "divu", "modu", "mulhu", "bswap", "abs_", "min_", "max_", "und", "oder", "xor", "nicht",
     "shl", "shru", "sar", "rol", "ror", "popcnt", "clz",
     "eq", "ne", "lt", "le", "gt", "ge", "ltu", "gtu",
     "wrap32", "wrap64", "_u32", "divu32", "modu32", "shru32",

@@ -34,7 +34,7 @@ def werkzeug(name: str, argumente: dict) -> dict:
 try:
     start = rufen("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "beispiel", "version": "1"}})
     namen = [w["name"] for w in rufen("tools/list")["result"]["tools"]]
-    assert namen == ["kiz_kompilieren", "kiz_pruefen", "kiz_ausfuehren", "kiz_ziel", "isa_beschreiben"], namen
+    assert namen == ["kiz_kompilieren", "kiz_pruefen", "kiz_ausfuehren", "kiz_ziel", "isa_beschreiben", "kiz_naechste"], namen
 
     isa = werkzeug("isa_beschreiben", {"form": "kompakt"})["text"]            # das liest ein Modell einmal
     programm = werkzeug("kiz_kompilieren", {"instruktionen": ["IN", "IN", "ADD", "OUT", "HALT"]})
