@@ -477,7 +477,19 @@ class _Anfrage(BaseHTTPRequestHandler):
 
     def _abweisen(self, grund: str, status: int = HTTPStatus.FORBIDDEN) -> None:
         self.close_connection = True
+        self._koerper_verwerfen()
         self._senden(Antwort.json({"error": "abgewiesen", "message": grund}, status))
+
+    def _koerper_verwerfen(self) -> None:
+        """Den ungelesenen Körper einer abgewiesenen Anfrage bis zur Grenze lesen: schließt der Server vorher, bricht Windows die
+        Verbindung ab (WinError 10053) und der Client sieht die Antwort nicht. Höchstens 2 s Warten auf einen Rest, der nie kommt."""
+        try:
+            rest = min(int(self.headers.get("Content-Length") or 0), MAX_ANFRAGE)
+            self.connection.settimeout(2)
+            while rest > 0 and (stueck := self.rfile.read1(min(65536, rest))):
+                rest -= len(stueck)
+        except (OSError, ValueError):
+            pass
 
     def _eigener_absender(self) -> str | None:
         """None, wenn die Anfrage von der eigenen Seite oder einem lokalen Programm kommt, sonst der Grund."""
@@ -569,5 +581,20 @@ def starten(port: int = PORT, *, ablage: str | Path | None = None, modell: Any =
     return 0
 
 
-__all__ = ["ADRESSE", "Antwort", "CSP", "Ide", "Laeufe", "LaeuftSchon", "PORT", "PROGRAMM", "SCHEMA", "SEITE_CSP", "Server",
-           "ablage_vorgabe", "endpunkte", "laufende_ide", "starten"]
+__all__ = [
+    "ADRESSE",
+    "CSP",
+    "PORT",
+    "PROGRAMM",
+    "SCHEMA",
+    "SEITE_CSP",
+    "Antwort",
+    "Ide",
+    "Laeufe",
+    "LaeuftSchon",
+    "Server",
+    "ablage_vorgabe",
+    "endpunkte",
+    "laufende_ide",
+    "starten",
+]

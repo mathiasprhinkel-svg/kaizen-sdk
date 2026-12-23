@@ -40,6 +40,7 @@ import struct
 from dataclasses import dataclass, field
 from typing import Any
 
+from .ausnahmen import CODE_ADRESSE
 from .beispiele import pushn
 
 MODI = ("programm", "konsole", "dialog", "leinwand")
@@ -72,6 +73,136 @@ _RAHMEN_WERTE = {"taste": TASTE, "maus_x": MAUS_X, "maus_y": MAUS_Y, "klick": KL
 _MODUS_WERTE = {"programm": set(), "konsole": {"runde_nr", "eingabe"}, "dialog": {"runde_nr", "zeile_laenge"},
                 "leinwand": {"taste", "maus_x", "maus_y", "klick", "takt"}}
 
+# ---------------------------------------------------------------------- Modus ausnahmen (try/except/finally, with)
+# Owner 22.12.2026 22:2x („ja“ zum Umbau des Übersetzers auf TRY/ENDTRY/THROW, ohne neue Befehle). Jede Python-Klasse
+# bekommt einen festen Code für THROW; die Reihenfolge der Liste ist Teil des Formats und wird nie umgestellt, nur ergänzt.
+# ZeroDivisionError trägt den Code der VM für die Division durch null (`ausnahmen.CODE_DIVISION`), so fängt
+# `except ZeroDivisionError` auch das DIV/MOD/FDIV der Maschine. Alles, dessen Python-Art der Übersetzer nicht kennt
+# (Abbruch einer Laufzeithilfe, voller Listenbereich, Fehlercodes -2/-3 der Maschine), ist „unbestimmt“: das fangen nur
+# `except:`, `except Exception` und `except BaseException`. Steht im selben Programm ein Handler für eine bestimmte Art und
+# eine unbestimmte Quelle, lehnt der Übersetzer ab -- lieber eine Funktion weniger als eine falsche.
+AUSNAHME_KLASSEN: tuple[str, ...] = (
+    "BaseException", "Exception", "ArithmeticError", "AssertionError", "AttributeError", "BufferError", "EOFError",
+    "FloatingPointError", "GeneratorExit", "ImportError", "IndexError", "KeyError", "KeyboardInterrupt", "LookupError",
+    "MemoryError", "ModuleNotFoundError", "NameError", "NotImplementedError", "OSError", "OverflowError", "RecursionError",
+    "ReferenceError", "RuntimeError", "StopIteration", "StopAsyncIteration", "SyntaxError", "IndentationError", "TabError",
+    "SystemError", "SystemExit", "TypeError", "UnboundLocalError", "UnicodeError", "UnicodeDecodeError",
+    "UnicodeEncodeError", "UnicodeTranslateError", "ValueError", "ConnectionError", "BlockingIOError",
+    "ChildProcessError", "BrokenPipeError", "ConnectionAbortedError", "ConnectionRefusedError", "ConnectionResetError",
+    "FileExistsError", "FileNotFoundError", "InterruptedError", "IsADirectoryError", "NotADirectoryError",
+    "PermissionError", "ProcessLookupError", "TimeoutError")
+AUSNAHME_BASIS = 100          #: Code der ersten Klasse der Liste
+CODE_UNBESTIMMT = 99          #: Abbruch ohne bekannte Python-Art
+#: Was CODE_UNBESTIMMT in Python ist: die Laufzeithilfe `fehler` wirft je Aufrufstelle TypeError oder ValueError (die
+#: übrigen Abbrüche tragen ihre Art). Ein except, das beide fängt, fängt ihn exakt; eines, das keine fängt, lässt ihn
+#: exakt durch; eines mit genau einer der beiden ist nicht bestimmbar.
+UNBESTIMMT_ARTEN = ("TypeError", "ValueError")
+
+#: Zeit und Zufall über den Wirtskatalog (kaizen.fremd, Kennungen 19-21; Owner-Freigabe der Fähigkeiten 20.12.2026 19:36
+#: MEZ, Übersetzer Owner 22.12.2026 22:2x): nur die Formen, deren Wert Python genau so liefert -- ganze Millisekunden der
+#: Weltzeit, ganze Mikrosekunden einer monotonen Uhr, k <= 63 gleichverteilte Bit. `time.time()`, `perf_counter()` und
+#: `monotonic()` liefern Gleitkomma mit feinerer Auflösung: nicht abgebildet. Nur mit Zulassung (`dienste`).
+WIRT_FORMEN = {("time", "time_ns", 1_000_000): (19, "zeit"), ("time", "perf_counter_ns", 1000): (20, "zeit")}
+
+
+def wirt_form(k: ast.expr) -> tuple[int, str, int | None] | None:
+    """(Kennung, Fähigkeit, Maske) einer abbildbaren Zeit-/Zufallsform, sonst None."""
+    if (isinstance(k, ast.BinOp) and isinstance(k.op, ast.FloorDiv) and isinstance(k.left, ast.Call)
+            and not k.left.args and not k.left.keywords and isinstance(k.left.func, ast.Attribute)
+            and isinstance(k.left.func.value, ast.Name) and isinstance(k.right, ast.Constant)
+            and type(k.right.value) is int):
+        f = WIRT_FORMEN.get((k.left.func.value.id, k.left.func.attr, k.right.value))
+        return None if f is None else (f[0], f[1], None)
+    if (isinstance(k, ast.Call) and isinstance(k.func, ast.Attribute) and isinstance(k.func.value, ast.Name)
+            and k.func.value.id == "secrets" and k.func.attr == "randbits" and len(k.args) == 1 and not k.keywords
+            and isinstance(k.args[0], ast.Constant) and type(k.args[0].value) is int and 1 <= k.args[0].value <= 63):
+        return 21, "zufall", (1 << k.args[0].value) - 1
+    return None
+#: Grenze der Maschine, wo Python keine Ausnahme kennt (voller Listenbereich, `**` mit negativem Exponenten -- Python
+#: rechnet dort Gleitkomma) und Adresse außerhalb des Speichers (Code -2 der VM): jeder except-Handler wirft sie sofort
+#: weiter, nur finally läuft -- so wird aus einer Grenze nie still ein Wert
+CODE_GRENZE = 98
+GRENZE = "<Grenze>"
+ALLES_FANGEN = ("BaseException", "Exception")
+#: Befehle, deren fangbarer Fehler keiner bestimmten Python-Art entspricht (DIV/MOD/FDIV: ZeroDivisionError; LOADI/STOREI:
+#: Rahmen und Listen, deren Grenzen der Übersetzer selbst prüft)
+UNBESTIMMTE_BEFEHLE = frozenset({"DIVU", "MODU", "DIVU32", "MODU32", "LOADB", "STOREB", "MEMCPY", "MEMSET", "MEMCMP",
+                                 "PICK", "INAT", "IN", "FTOI", "FSQRT", "FFLOOR", "FRINT", "F32DEMOTE", "HOSTCALL",
+                                 "VFADD", "VFMUL", "VFSCALE", "VFSUM", "VFDOT", "VFMATMUL"})
+
+
+
+def ausnahme_klasse(name: str) -> type | None:
+    """Die eingebaute Ausnahmeklasse zu `name` (auch Aliasse wie IOError) oder None."""
+    import builtins
+
+    k = getattr(builtins, name, None)
+    if isinstance(k, type) and issubclass(k, BaseException) and (k.__name__ in AUSNAHME_KLASSEN or k is ZeroDivisionError):
+        return k
+    return None
+
+
+def ausnahme_code(name: str) -> int:
+    """Der THROW-Code einer eingebauten Ausnahmeklasse (ZeroDivisionError: der Divisionscode der VM)."""
+    from .ausnahmen import CODE_DIVISION
+
+    k = ausnahme_klasse(name)
+    if k is None:
+        raise KeyError(name)
+    if k is ZeroDivisionError:
+        return CODE_DIVISION
+    return AUSNAHME_BASIS + AUSNAHME_KLASSEN.index(k.__name__)
+
+
+def ausnahme_codes(namen: list[str]) -> list[int] | None:
+    """Die Codes, die `except (namen)` fängt -- None: alles (BaseException, Exception)."""
+    from .ausnahmen import CODE_DIVISION
+
+    klassen = []
+    for n in namen:
+        k = ausnahme_klasse(n)
+        if k is None:
+            raise KeyError(n)
+        if k.__name__ in ALLES_FANGEN:
+            return None
+        klassen.append(k)
+    codes = [AUSNAHME_BASIS + i for i, n in enumerate(AUSNAHME_KLASSEN)
+             if any(issubclass(ausnahme_klasse(n), k) for k in klassen)]   # type: ignore[arg-type]
+    if any(issubclass(ZeroDivisionError, k) for k in klassen):
+        codes.insert(0, CODE_DIVISION)
+    return codes
+
+
+def ausnahme_namen(typ: ast.expr | None) -> list[str] | None:
+    """Die Klassennamen eines except-Typs (Name oder Tupel aus Namen); None ohne Typ (nacktes except); KeyError sonst."""
+    if typ is None:
+        return None
+    teile = typ.elts if isinstance(typ, ast.Tuple) else [typ]
+    if not teile or not all(isinstance(t, ast.Name) for t in teile):
+        raise KeyError(ast.unparse(typ))
+    return [t.id for t in teile]   # type: ignore[union-attr]
+
+
+def einfacher_ausdruck(e: ast.expr | None) -> bool:
+    """Ein Ausdruck, dessen Auswertung keine eigene Ausnahme werfen kann (Meldung bei raise/assert, Ursache bei from)."""
+    if e is None or isinstance(e, (ast.Constant, ast.Name)):
+        return True
+    if isinstance(e, ast.JoinedStr):
+        return all(isinstance(v, ast.Constant) or (isinstance(v, ast.FormattedValue) and v.conversion in (-1, 114, 115)
+                                                   and v.format_spec is None and isinstance(v.value, (ast.Name, ast.Constant)))
+                   for v in e.values)
+    return False
+
+
+def ist_suppress(w: ast.With | ast.AsyncWith) -> bool:
+    """`with contextlib.suppress(A, B):` -- dasselbe wie try/except (A, B): pass."""
+    if not isinstance(w, ast.With) or len(w.items) != 1 or w.items[0].optional_vars is not None:
+        return False
+    c = w.items[0].context_expr
+    return (isinstance(c, ast.Call) and not c.keywords and isinstance(c.func, ast.Attribute) and c.func.attr == "suppress"
+            and isinstance(c.func.value, ast.Name) and c.func.value.id == "contextlib"
+            and all(isinstance(a, ast.Name) and ausnahme_klasse(a.id) is not None for a in c.args))
+
 
 class StrukturFehler(ValueError):
     """Ein Konstrukt, das die Teilmenge nicht kennt -- mit Zeile."""
@@ -100,9 +231,22 @@ class _Funktion:
 
 class _Uebersetzer:
     def __init__(self, baum: ast.Module, modus: str, *, python_division: bool = False, listen: bool = False,
-                 gleitkomma: bool = False) -> None:
+                 gleitkomma: bool = False, ausnahmen: bool = False, dienste: tuple[str, ...] = ()) -> None:
         if modus not in MODI:
             raise ValueError(f"Modus {modus!r} unbekannt, erwartet einer von {MODI}")
+        unbekannt = set(dienste) - {"zeit", "zufall"}
+        if unbekannt:
+            raise ValueError(f"Fähigkeiten {sorted(unbekannt)} nicht übersetzbar (erlaubt: zeit, zufall)")
+        self.ausnahmen = ausnahmen
+        self.dienste = frozenset(dienste)
+        # Modus ausnahmen: offene Schutzbereiche (finally-Rumpf oder None, Zahl der Schleifen beim Eintritt), je Schleife die
+        # Zahl der Schutzbereiche bei ihrem Eintritt, die Zellen der gerade behandelten Ausnahmen, Zähler für die Prüfung
+        self._kontexte: list[tuple[list[ast.stmt] | None, int]] = []
+        self._schleifen_tiefe: list[int] = []
+        self._aktiv: list[str] = []
+        self._unbestimmt = 0
+        self._getypt = 0
+        self._halb = 0          # except mit genau einer der UNBESTIMMT_ARTEN
         self.listen = listen
         self.gleitkomma = gleitkomma
         self._gk_namen: dict[str, set[str]] = {"": set()}     # Funktion ('' = Modulebene) -> Namen mit Gleitkommawert
@@ -155,6 +299,8 @@ class _Uebersetzer:
             if isinstance(knoten, ast.Assign) and isinstance(knoten.targets[0], ast.Tuple) \
                     and isinstance(knoten.value, ast.Tuple):
                 self._feldknoten.add(id(knoten.value))          # a, b = b, a
+            if self.ausnahmen and isinstance(knoten, ast.ExceptHandler) and isinstance(knoten.type, ast.Tuple):
+                self._feldknoten.add(id(knoten.type))           # except (A, B): Klassen, keine Liste
         zuweisungen: dict[str, int] = {}
         for knoten in ast.walk(self.baum):
             if isinstance(knoten, ast.Assign):
@@ -596,7 +742,7 @@ class _Uebersetzer:
         self._liste_laenge(tp, knoten)
         self.emit("LT", f"JNZ:@{gut}")
         self.setze(fehl)
-        self._abbruch()
+        self._abbruch("IndexError")
         self.setze(gut)
         self.lade(tp, knoten)
         self.lade(ti, knoten)
@@ -629,7 +775,7 @@ class _Uebersetzer:
         self.emit("ADD", "DUP", f"STORE:{zg}")
         self.zahl(LISTEN_ENDE - LISTEN_BASIS)
         self.emit("GT", f"JZ:@{weiter}")
-        self._abbruch()
+        self._abbruch(GRENZE)
         self.setze(weiter)
 
     def _liste_literal(self, k: ast.List) -> None:
@@ -715,8 +861,10 @@ class _Uebersetzer:
         self.setze(weiter)
         self.lade(tr if mod else tq, knoten)
 
-    def _abbruch(self) -> None:
-        """ZEN-122: `raise`/`assert` brechen das Programm ab. Kein neuer Befehl -- eine Division
+    def _abbruch(self, art: str | None = None) -> None:
+        """Modus ausnahmen: THROW mit dem Code der Python-Art `art` (None: unbestimmt, siehe `AUSNAHME_KLASSEN`).
+
+        ZEN-122: `raise`/`assert` brechen das Programm ab. Kein neuer Befehl -- eine Division
         durch Null, denselben Fehler, den jedes der 17 Ziele schon kennt und übereinstimmend
         meldet (ADR-0303, die Randwert-Prüfung in `test_kaizen_semantik_differenz.py` deckt
         'DIV by zero' bereits auf allen Zielen ab). Damit endet ein Beispiel, das in Python wirft,
@@ -724,6 +872,9 @@ class _Uebersetzer:
         # Owner 13.12.2026 12:08 („1 a“): der Abbruch ist markiert -- `NOP` zwischen den Konstanten und `DIV`
         # (`verifier.ABBRUCH_IDIOM`); der Verifier führt ihn als eigene Prüfart 'abbruch' statt als Division durch null.
         # Ein unbeabsichtigtes `/0` (ohne Marke) bleibt ein Fehler. Die VM bricht unverändert mit 'DIV by zero' ab.
+        if self.ausnahmen:
+            self._werfen(art)
+            return
         self.zahl(1)
         self.zahl(0)
         self.emit("NOP", "DIV")
@@ -742,7 +893,7 @@ class _Uebersetzer:
         self.lade(te, knoten)
         self.zahl(0)
         self.emit("LT", f"JZ:@{negativ_ok}")
-        self._abbruch()
+        self._abbruch(GRENZE)
         self.setze(negativ_ok)
         self.zahl(1)
         self.speichere(tr, knoten)
@@ -795,6 +946,19 @@ class _Uebersetzer:
             else:
                 self._liste_mal(k, k.right, k.left)   # type: ignore[arg-type]
             return
+        form = wirt_form(k) if self.dienste else None
+        if form is not None:
+            modul = k.left.func.value.id if isinstance(k, ast.BinOp) else k.func.value.id   # type: ignore[attr-defined]
+            if not (self.fn is not None and modul in self.fn.lokale) and modul not in self.globale:
+                kennung, faehigkeit, maske = form
+                if faehigkeit not in self.dienste:
+                    raise StrukturFehler(k, f"Fähigkeit {faehigkeit} nicht zugelassen")
+                self.zahl(kennung)
+                self.emit("HOSTCALL")
+                if maske is not None:
+                    self.zahl(maske)
+                    self.emit("AND")
+                return
         if isinstance(k, ast.BinOp):
             if isinstance(k.op, ast.Pow):
                 self.ausdruck(k.left)
@@ -1195,9 +1359,9 @@ class _Uebersetzer:
             if not immer:
                 self.ausdruck(a.test)
                 self.emit(f"JZ:@{ende}")
-            self.schleifen.append((anfang, ende))
+            self._schleife_betreten(anfang, ende)
             self.block(a.body)
-            self.schleifen.pop()
+            self._schleife_verlassen()
             self.emit(f"JMP:@{anfang}")
             self.setze(ende)
             return
@@ -1207,11 +1371,13 @@ class _Uebersetzer:
         if isinstance(a, ast.Break):
             if not self.schleifen:
                 raise StrukturFehler(a, "break außerhalb einer Schleife")
+            self._verlassen(self._schleifen_tiefe[-1])
             self.emit(f"JMP:@{self.schleifen[-1][1]}")
             return
         if isinstance(a, ast.Continue):
             if not self.schleifen:
                 raise StrukturFehler(a, "continue außerhalb einer Schleife")
+            self._verlassen(self._schleifen_tiefe[-1])
             self.emit(f"JMP:@{self.schleifen[-1][0]}")
             return
         if isinstance(a, ast.Return):
@@ -1223,6 +1389,12 @@ class _Uebersetzer:
                 self._gk(a.value)
             else:
                 self.ausdruck(a.value)
+            if self._kontexte:
+                # Modus ausnahmen: der Wert steht fest, bevor finally läuft (wie Python); dann alle Schutzbereiche verlassen
+                rueck, _ = self._hilfsplatz("rw")
+                self.speichere(rueck, a)
+                self._verlassen(0)
+                self.lade(rueck, a)
             self._ruecksprung()
             return
         if isinstance(a, (ast.Pass, ast.Global)):
@@ -1230,17 +1402,36 @@ class _Uebersetzer:
         if isinstance(a, ast.Assert):
             # ZEN-122: `assert` bricht ab (`_abbruch`), wenn die Bedingung falsch ist -- dieselbe
             # Division durch Null wie bei `raise`, kein eigener Fehlercode (siehe `_abbruch`).
+            # Modus ausnahmen: AssertionError; die Meldung muss ohne eigene Ausnahme auswertbar sein.
+            if self.ausnahmen and not einfacher_ausdruck(a.msg):
+                raise StrukturFehler(a, "assert: Meldung mit möglicher eigener Ausnahme nicht abgebildet")
             self.ausdruck(a.test)
             weiter = self.marke("assertok")
             self.emit(f"JNZ:@{weiter}")
-            self._abbruch()
+            self._abbruch("AssertionError")
             self.setze(weiter)
             return
         if isinstance(a, ast.Raise):
             # ZEN-122: `raise` bricht immer ab -- Ausnahmeart und -text spielen für die VM keine
             # Rolle (sie kennt keine Ausnahmen), nur dass ein Beispiel, das in Python wirft, auch
-            # hier mit einem Fehler endet.
-            self._abbruch()
+            # hier mit einem Fehler endet. Modus ausnahmen: THROW mit dem Code der Klasse (`_raise`).
+            if self.ausnahmen:
+                self._raise(a)
+            else:
+                self._abbruch()
+            return
+        if self.ausnahmen and isinstance(a, ast.Try):
+            self._try(a)
+            return
+        if self.ausnahmen and isinstance(a, ast.With) and ist_suppress(a):
+            klassen = a.items[0].context_expr.args   # type: ignore[attr-defined]
+            if not klassen:
+                self.block(a.body)              # suppress() ohne Klasse unterdrückt nichts
+                return
+            typ = klassen[0] if len(klassen) == 1 else ast.Tuple(elts=list(klassen), ctx=ast.Load())
+            ersatz = ast.Try(body=a.body, handlers=[ast.ExceptHandler(type=typ, name=None, body=[ast.Pass()])],
+                             orelse=[], finalbody=[])
+            self._try(ast.copy_location(ersatz, a))
             return
         if isinstance(a, ast.FunctionDef):
             raise StrukturFehler(a, "Funktionen nur auf Modulebene")
@@ -1316,9 +1507,9 @@ class _Uebersetzer:
             self.lade(zaehler, a)
             self.emit("ADD", "LOADI")
         self.speichere(a.target.id, a)
-        self.schleifen.append((weiter, ende))
+        self._schleife_betreten(weiter, ende)
         self.block(a.body)
-        self.schleifen.pop()
+        self._schleife_verlassen()
         self.setze(weiter)
         self.lade(zaehler, a)
         self.zahl(schritt)
@@ -1326,6 +1517,156 @@ class _Uebersetzer:
         self.speichere(zaehler, a)
         self.emit(f"JMP:@{anfang}")
         self.setze(ende)
+
+    # ------------------------------------------------------------------ Modus ausnahmen
+    # Ein Schutzbereich legt FP und SP auf den Stapel und setzt dann TRY; die VM stellt beim Fangen Stapel- und Aufruftiefe
+    # wieder her (darüber der Code), die Rahmenzellen FP und SP stellt der Handler aus den gemerkten Werten selbst her --
+    # so endet auch ein Fehler in einer gerufenen Funktion im Rahmen der Funktion mit dem try. Wer einen Schutzbereich
+    # vorzeitig verlässt (return, break, continue), setzt ENDTRY, nimmt FP und SP vom Stapel und führt finally aus.
+    def _schleife_betreten(self, anfang: str, ende: str) -> None:
+        self.schleifen.append((anfang, ende))
+        self._schleifen_tiefe.append(len(self._kontexte))
+
+    def _schleife_verlassen(self) -> None:
+        self.schleifen.pop()
+        self._schleifen_tiefe.pop()
+
+    def _werfen(self, art: str | None) -> None:
+        if art is None:
+            self._unbestimmt += 1
+            self.zahl(CODE_UNBESTIMMT)
+        elif art == GRENZE:
+            self.zahl(CODE_GRENZE)
+        else:
+            self.zahl(ausnahme_code(art))
+        self.emit("THROW")
+
+    def _schutz_beginn(self, handler: str) -> None:
+        self.emit(f"LOAD:{FP}", f"LOAD:{SP}", f"TRY:@{handler}")
+
+    def _schutz_ende(self) -> None:
+        self.emit("ENDTRY", "POP", "POP")
+
+    def _gefangen(self, marke: str, knoten: ast.AST) -> str:
+        """Eintritt in den Handler: Stapel [… FP SP Code] -> Rahmen zurück, Code in eine versteckte Zelle (ihr Name)."""
+        self.setze(marke)
+        self.emit("SWAP", f"STORE:{SP}", "SWAP", f"STORE:{FP}")
+        zelle, _ = self._hilfsplatz("ex")
+        self.speichere(zelle, knoten)
+        return zelle
+
+    def _final(self, rumpf: list[ast.stmt]) -> None:
+        """Ein finally-Rumpf: dort ist ein nacktes `raise` nicht abgebildet (welche Ausnahme gerade läuft, hängt am Weg)."""
+        aktiv, self._aktiv = self._aktiv, []
+        self.block(rumpf)
+        self._aktiv = aktiv
+
+    def _verlassen(self, bis: int) -> None:
+        """Alle Schutzbereiche über der Tiefe `bis` verlassen (innerster zuerst), finally-Rümpfe dabei ausführen."""
+        stapel, schleifen, tiefen = self._kontexte, self.schleifen, self._schleifen_tiefe
+        for i in range(len(stapel) - 1, bis - 1, -1):
+            final, n_schleifen = stapel[i]
+            self._schutz_ende()
+            if final is not None:
+                # der Rumpf sieht nur die Schutzbereiche und Schleifen außerhalb seines try (break im finally)
+                self._kontexte = stapel[:i]
+                self.schleifen, self._schleifen_tiefe = schleifen[:n_schleifen], tiefen[:n_schleifen]
+                self._final(final)
+                self._kontexte, self.schleifen, self._schleifen_tiefe = stapel, schleifen, tiefen
+
+    def _raise(self, a: ast.Raise) -> None:
+        if not einfacher_ausdruck(a.cause):
+            raise StrukturFehler(a, "raise … from: Ursache mit möglicher eigener Ausnahme nicht abgebildet")
+        if a.exc is None:
+            if self._aktiv:
+                self.lade(self._aktiv[-1], a)       # die gerade behandelte Ausnahme weiter
+                self.emit("THROW")
+                return
+            if self.fn is not None and self.fn.name.startswith("__kz_"):
+                self._werfen(None)                  # Abbruch einer Laufzeithilfe der Absenkung: Art unbestimmt
+                return
+            raise StrukturFehler(a, "raise ohne Ausnahme außerhalb von except nicht abgebildet")
+        exc = a.exc
+        if isinstance(exc, ast.Call):
+            if exc.keywords or not all(einfacher_ausdruck(x) for x in exc.args):
+                raise StrukturFehler(a, "raise: Argumente mit möglicher eigener Ausnahme nicht abgebildet")
+            exc = exc.func
+        if isinstance(exc, ast.Name) and exc.id == "__kz_grenze" and self.fn is not None and self.fn.name.startswith("__kz_"):
+            self._werfen(GRENZE)                    # Laufzeithilfe der Absenkung: Python wirft hier nicht
+            return
+        if not isinstance(exc, ast.Name) or ausnahme_klasse(exc.id) is None:
+            raise StrukturFehler(a, f"raise {ast.unparse(a.exc)}: Klasse nicht abgebildet")
+        self._werfen(exc.id)
+
+    def _try(self, a: ast.Try) -> None:
+        fin = self.marke("fin") if a.finalbody else None
+        if fin:
+            self._schutz_beginn(fin)
+            self._kontexte.append((a.finalbody, len(self.schleifen)))
+        if a.handlers:
+            fang, weiter = self.marke("fang"), self.marke("fangende")
+            self._schutz_beginn(fang)
+            self._kontexte.append((None, len(self.schleifen)))
+            self.block(a.body)
+            self._kontexte.pop()
+            self._schutz_ende()
+            self.block(a.orelse)
+            self.emit(f"JMP:@{weiter}")
+            zelle = self._gefangen(fang, a)
+            durch = self.marke("fanggrenze")
+            for code in (CODE_GRENZE, CODE_ADRESSE):    # Grenzen der Maschine fängt kein except
+                self.lade(zelle, a)
+                self.zahl(code)
+                self.emit("EQ", f"JNZ:@{durch}")
+            for h in a.handlers:
+                try:
+                    namen = ausnahme_namen(h.type)
+                    codes = None if namen is None else ausnahme_codes(namen)
+                except KeyError as fehler:
+                    raise StrukturFehler(h, f"except {fehler.args[0]}: Klasse nicht abgebildet") from None
+                if h.name:
+                    ursachen = {id(r.cause) for s in h.body for r in ast.walk(s) if isinstance(r, ast.Raise)}
+                    benutzt = any(isinstance(n, ast.Name) and n.id == h.name and id(n) not in ursachen
+                                  for s in h.body for n in ast.walk(s))
+                    if benutzt or (self.fn is not None and h.name in self.fn.lokale) or h.name in self.globale:
+                        raise StrukturFehler(h, f"except … as {h.name}: der Name wird benutzt, nicht abgebildet")
+                naechster = self.marke("fangnicht")
+                if codes is not None:
+                    self._getypt += 1
+                    beide = [ausnahme_code(n) in codes for n in UNBESTIMMT_ARTEN]
+                    if all(beide):
+                        codes = [*codes, CODE_UNBESTIMMT]
+                    elif any(beide):
+                        self._halb += 1
+                    for j, code in enumerate(codes):
+                        self.lade(zelle, h)
+                        self.zahl(code)
+                        self.emit("EQ")
+                        if j:
+                            self.emit("OR")
+                    self.emit(f"JZ:@{naechster}")
+                self._aktiv.append(zelle)
+                self.block(h.body)
+                self._aktiv.pop()
+                self.emit(f"JMP:@{weiter}")
+                self.setze(naechster)
+            self.setze(durch)
+            self.lade(zelle, a)                     # keine Klausel passt: weiter nach außen
+            self.emit("THROW")
+            self.setze(weiter)
+        else:
+            self.block(a.body)
+        if fin:
+            nach = self.marke("tryende")
+            self._kontexte.pop()
+            self._schutz_ende()
+            self._final(a.finalbody)
+            self.emit(f"JMP:@{nach}")
+            zelle2 = self._gefangen(fin, a)
+            self._final(a.finalbody)
+            self.lade(zelle2, a)
+            self.emit("THROW")
+            self.setze(nach)
 
     def _ruecksprung(self) -> None:
         # SP = FP; FP = mem[FP]; RET -- der Rückgabewert bleibt auf dem Stapel
@@ -1421,6 +1762,12 @@ class _Uebersetzer:
             if isinstance(knoten, ast.FunctionDef):
                 self.funktion(knoten)
         self._hilfen()
+        if self.ausnahmen and self._getypt:
+            quellen = (self._unbestimmt if self._halb else 0) \
+                + sum(1 for b in self.code if b.split(":", 1)[0] in UNBESTIMMTE_BEFEHLE)
+            if quellen:
+                raise StrukturFehler(None, f"Ausnahmeart nicht bestimmbar: {quellen} Fehlerquelle(n) ohne bekannte Python-Klasse "
+                                     "neben except mit bestimmter Klasse")
         return self.code
 
     def _rahmen_lauf(self, haupt: list[ast.stmt]) -> None:
@@ -1479,7 +1826,8 @@ class _Uebersetzer:
 
 
 def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
-                gleitkomma: bool = False, sammlungen: bool = False) -> list[str]:
+                gleitkomma: bool = False, sammlungen: bool = False, ausnahmen: bool = False,
+                dienste: tuple[str, ...] = ()) -> list[str]:
     """Quelle (Python-Teilmenge) -> KAIZEN-Assembler mit Marken (Eingabe für `beispiele.uebersetzen`).
 
     ZEN-122-Nachtrag (QA): `python_division` ist bewusst ausgeschaltet vorgegeben.
@@ -1492,7 +1840,11 @@ def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool =
     Grundrechnung über die F-Befehle der ISA v6 -- das Ergebnis läuft nur über `codec_v6.run_v6`, nicht über
     `pack_bitcode`/`run_bitcode` (v5). `sammlungen` (aus vorgegeben, Owner 15.12.2026 17:1x, schließt `listen` ein): Folgen,
     Text, Typprüfungen und Comprehensions -- `absenken` schreibt die Quelle vorher in die Teilmenge des Modus listen um, ohne
-    neue Befehle; ohne `sammlungen` bleibt jedes Programm bitgleich (LEHRE 478)."""
+    neue Befehle; ohne `sammlungen` bleibt jedes Programm bitgleich (LEHRE 478). `ausnahmen` (aus vorgegeben, Owner
+    22.12.2026 22:2x): `try`/`except`/`else`/`finally` und `with contextlib.suppress(…)` über TRY/ENDTRY/THROW, `raise` und
+    `assert` mit dem Code ihrer Python-Klasse (`AUSNAHME_KLASSEN`); ohne `ausnahmen` bleibt jedes Programm bitgleich. `dienste`
+    (leer vorgegeben): zugelassene Fähigkeiten `zeit`/`zufall` für die Formen aus `WIRT_FORMEN` (HOSTCALL 19-21); ohne
+    Zulassung bleibt ein solcher Aufruf abgelehnt und jedes Programm bitgleich."""
     if sammlungen:
         from .absenken import absenken
 
@@ -1501,16 +1853,18 @@ def uebersetzen(quelle: str, modus: str = "programm", *, python_division: bool =
         baum = ast.parse(quelle)
     except SyntaxError as fehler:
         raise StrukturFehler(None, f"Zeile {fehler.lineno}: {fehler.msg}") from fehler
-    return _Uebersetzer(baum, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma).uebersetzen()
+    return _Uebersetzer(baum, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma,
+                        ausnahmen=ausnahmen, dienste=dienste).uebersetzen()
 
 
 def befehle(quelle: str, modus: str = "programm", *, python_division: bool = False, listen: bool = False,
-            gleitkomma: bool = False, sammlungen: bool = False) -> list[str]:
+            gleitkomma: bool = False, sammlungen: bool = False, ausnahmen: bool = False,
+            dienste: tuple[str, ...] = ()) -> list[str]:
     """Quelle -> fertige KAIZEN-Instruktionen (Marken aufgelöst)."""
     from .isa_v5 import assemble_v5
 
     return assemble_v5(uebersetzen(quelle, modus, python_division=python_division, listen=listen, gleitkomma=gleitkomma,
-                                   sammlungen=sammlungen))
+                                   sammlungen=sammlungen, ausnahmen=ausnahmen, dienste=dienste))
 
 
 # ---------------------------------------------------------------------- Gegenprobe mit echtem Python

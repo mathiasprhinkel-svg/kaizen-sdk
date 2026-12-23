@@ -1,6 +1,6 @@
 # KAIZEN – Architektur
 
-Art: Anleitung (aktuell). Stand 20.12.2026; gilt für die Modulversion 0.6.0 (`modul.kiz`, intern, nicht freigegeben; 113 Befehle, ADR-1327). Freigegeben ist 0.5.2 (Owner 20.12.2026 01:15, Pakete aus dem Stand 0.12.117). 0.5.0
+Art: Anleitung (aktuell). Stand 23.12.2026; Modulversion 0.7.0 freigegeben 23.12.2026 23:49 MEZ (`modul.kiz`; Übersetzer mit TRY/ENDTRY/THROW und Wirtsdiensten Zeit/Zufall, ADR-1343); vorher 0.6.0 (113 Befehle, ADR-1327) seit 21.12.2026 17:21 MEZ (Owner, Pakete aus dem Stand 0.12.125; vorher 0.5.2 am 20.12.2026 01:15). 0.5.0
 ergänzt den Befehlssatz um HOSTCALL (Escape-Erweiterung v6): ein Programm ruft eine Funktion einer Fremdbibliothek
 über die Schnittstelle der VM, nur aus dem festen Katalog `kaizen.fremd/1` (Modul `fremd`, Datei `fremd.kiz`;
 Kennungen 1 sin, 2 cos, 3 tan, 4 log, 5 exp, 6 atan2, 7 pow). Der Prüfer kennt dafür die Prüfarten `hostcall` und

@@ -2,6 +2,16 @@
 
 Änderungen des KAIZEN-SDK, neueste Version zuerst. Pakete und Dokumentation: https://threadcore.de/kaizen/.
 
+## Fassung vom 23.12.2026 (Modulversion 0.7.0)
+
+Fehlerbehandlung in der Übersetzung aus Python, Zeit und Zufall über den Wirt.
+
+- Neu: Die Übersetzung aus Python bildet `try`/`except`/`else`/`finally`, `with contextlib.suppress(...)`, `raise` und `assert` über `TRY`, `ENDTRY` und `THROW` ab (Modus `ausnahmen`, ohne ihn bleibt jedes Programm bitgleich). Eingebaute Ausnahmeklassen fangen wie in Python auch ihre Unterklassen; `finally` läuft an jedem Ausgang.
+- Neu: `time.time_ns() // 1000000`, `time.perf_counter_ns() // 1000` und `secrets.randbits(k)` werden zu den Wirtsdiensten `zeit.unix_ms`, `zeit.monoton_us` und `zufall.wort` (Kennungen 19 bis 21), nur mit Zulassung.
+- Abgelehnt mit Grund statt falsch übersetzt: eigene Ausnahmeklassen, `with` außer `suppress`, Fehlerquellen ohne eindeutige Python-Art; Grenzen der Maschine fängt kein `except`.
+- Behoben: Die IDE liest vor einer Abweisung den Körper der Anfrage, damit der Client die Antwort sieht (unter Windows brach die Verbindung vorher mit WinError 10053 ab).
+- Unverändert: Befehlssatz, Container und vorhandener Bitcode.
+
 ## Fassung vom 20.12.2026 (Modulversion 0.6.0)
 
 Vierzehn neue Befehle und geführte Erzeugung.

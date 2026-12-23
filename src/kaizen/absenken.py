@@ -446,6 +446,12 @@ class _Typen:
             self.typ(s.value, b)
         elif isinstance(s, ast.Assert):
             self.typ(s.test, b)
+        elif isinstance(s, ast.Try):   # Modus ausnahmen (struktur): Körper, except, else und finally gehören zur Funktion
+            for x in s.body + s.orelse + s.finalbody + [y for h in s.handlers for y in h.body]:
+                self._anweisung(x, b)
+        elif isinstance(s, ast.With):
+            for x in s.body:
+                self._anweisung(x, b)
 
     def _iter_element(self, it: ast.expr, b: str) -> Any:
         t = self.typ(it, b)
@@ -826,6 +832,15 @@ class _Absenken:
             return [ast.copy_location(ast.Assert(test=self.wahr(s.test), msg=None), s)]
         if isinstance(s, (ast.Raise, ast.Pass, ast.Break, ast.Continue, ast.Global)):
             return [s]
+        if isinstance(s, ast.Try):
+            # Modus ausnahmen (Owner 22.12.2026 22:2x): ob die Form abbildbar ist, entscheidet `struktur` (ausnahmen=True);
+            # ohne ihn lehnt der Übersetzer ein try weiter ab
+            handler = [ast.copy_location(ast.ExceptHandler(type=h.type, name=h.name, body=self.block(h.body) or [ast.Pass()]), h)
+                       for h in s.handlers]
+            return [ast.copy_location(ast.Try(body=self.block(s.body) or [ast.Pass()], handlers=handler,
+                                              orelse=self.block(s.orelse), finalbody=self.block(s.finalbody)), s)]
+        if isinstance(s, ast.With):
+            return [ast.copy_location(ast.With(items=s.items, body=self.block(s.body) or [ast.Pass()]), s)]
         if isinstance(s, ast.Import) and all(n.name == "math" and n.asname is None for n in s.names):
             return [s]
         raise StrukturFehler(s, f"Anweisung {type(s).__name__} nicht erlaubt")
@@ -852,7 +867,7 @@ class _Absenken:
             raise StrukturFehler(z, "Ziel nicht erlaubt")
         n = len(z.elts)
         aus: list[ast.stmt] = [ast.If(test=_vgl(_ruf("len", _n(quelle)), ast.NotEq(), ast.Constant(value=n)),
-                                      body=[ast.Raise(exc=None, cause=None)], orelse=[])]
+                                      body=[ast.Raise(exc=_n("ValueError"), cause=None)], orelse=[])]
         for i, e in enumerate(z.elts):
             te = t[1][i] if isinstance(t, tuple) and t[0] == "tup" else element(t, k)
             zugriff = self.element_zugriff(quelle, ast.Constant(value=i), t)
@@ -2897,7 +2912,43 @@ def _vgl_hilfe(fo: str) -> str:
             + ungleich + "        i += 1\n    if n < m :\n        return -1\n    if n > m :\n        return 1\n    return 0\n")
 
 
+#: Modus ausnahmen (Owner 22.12.2026 22:2x): die Python-Art, mit der eine Laufzeithilfe abbricht -- dieselbe, die Python an
+#: der ersetzten Stelle wirft. `GRENZE_NAME`: Python wirft dort nicht (Nicht-ASCII bei Groß/Klein, pow mit negativem
+#: Exponenten rechnet Gleitkomma) -- eine Grenze der Maschine, die kein except fängt. `fehler` (TypeError oder ValueError
+#: je Aufrufstelle) bleibt ohne Art: unbestimmt. Ohne Modus ausnahmen übersetzt `struktur` jedes raise gleich (bitgleich).
+GRENZE_NAME = f"{PRAEFIX}grenze"
+HILFE_AUSNAHME: dict[str, str] = {
+    **dict.fromkeys(("teil", "chr", "bereich", "text_zahl", "text_zahl_basis", "stelle_text", "rstelle_text", "partition",
+                     "rpartition", "teilen", "isqrt", "fakultaet", "komb", "perm", "invers", "potmod"), "ValueError"),
+    **dict.fromkeys(("idx", "entnehmen"), "IndexError"),
+    "ord": "TypeError",
+    **dict.fromkeys(("klein", "gross", "tausch", "titel", "ist_ziffern", "ist_buchstaben", "ist_alnum", "ist_gross",
+                     "ist_klein", "repr_text", "pot"), GRENZE_NAME),
+}
+#: dynamisch gebaute Hilfen (`art_form`): die Art hängt an `art`
+HILFE_AUSNAHME_ART: dict[str, str] = {"min": "ValueError", "max": "ValueError", "entfernen": "ValueError",
+                                      "stelle": "ValueError"}
+
+
+def hilfe_ausnahme(name_: str) -> str | None:
+    """Die Python-Art, mit der die Laufzeithilfe `name_` (ohne Präfix) abbricht; None: unbestimmt oder ohne Abbruch."""
+    if name_ in HILFE_AUSNAHME:
+        return HILFE_AUSNAHME[name_]
+    if name_ in _HILFEN:
+        return None
+    return HILFE_AUSNAHME_ART.get(name_.rpartition("_")[0])
+
+
 def _hilfe_quelle(name_: str) -> str:
+    """Die Quelle der Laufzeithilfe `name_` (ohne Präfix), jedes nackte `raise` mit seiner Python-Art (`hilfe_ausnahme`)."""
+    import re
+
+    quelle = _hilfe_quelle_roh(name_)
+    art = hilfe_ausnahme(name_)
+    return quelle if art is None else re.sub(r"(?m)^(\s*)raise\s*$", rf"\1raise {art}", quelle)
+
+
+def _hilfe_quelle_roh(name_: str) -> str:
     """Die Quelle der Laufzeithilfe `name_` (ohne Präfix)."""
     if name_ in _HILFEN:
         return _HILFEN[name_]
